@@ -9,7 +9,7 @@
  const statusText={pending:'Pendente',review:'Aguardando confirmação',paid:'Pago'};
  const roles=[['filho','Filho'],['admin','Administrador']];
  window.renderContributions=async function(root,api){
-  let month=monthNow(),state=null,amount=100,adminData=null,serial=0;
+  let month=monthNow(),state=null,amount=100,adminData=null,serial=0,adminTab='resumo';
   root.replaceChildren();
   const wrap=el('div','','contrib-wrap');root.append(wrap);
   const message=el('p','','contrib-message');message.setAttribute('role','status');
@@ -59,7 +59,14 @@
    for(const [title,num] of [['Filhos ativos',members.length],['Pagos',members.filter(u=>u.status==='paid').length],['Pendentes',members.filter(u=>u.status!=='paid').length]]){
     const stat=el('div','','contrib-stat');stat.append(el('strong',String(num)),el('span',title));summary.append(stat)
    }
-   c.append(summary,el('h3','Pagamentos do mês'));
+   const panels={},nav=el('nav','','contrib-tabs');nav.setAttribute('aria-label','Assuntos da contribuição');
+   for(const [key,label] of [['resumo','Resumo'],['pagamentos','Pagamentos'],['pessoas','Pessoas e acessos'],['pix','Configurar Pix']]){
+    const panel=el('div','','contrib-tab-panel');panel.hidden=key!==adminTab;panels[key]=panel;
+    const tab=button(label,()=>{adminTab=key;for(const [k,p] of Object.entries(panels))p.hidden=k!==key;for(const t of nav.children)t.setAttribute('aria-pressed',String(t===tab))},'contrib-tab');
+    tab.setAttribute('aria-pressed',String(key===adminTab));nav.append(tab)
+   }
+   c.append(nav,...Object.values(panels));panels.resumo.append(summary);
+   panels.pagamentos.append(el('h3','Pagamentos do mês'));
    for(const u of members){
     const row=el('article','','contrib-person');row.append(el('b',u.name),el('span',statusText[u.status]||'Pendente','contrib-badge '+(u.status||'pending')));
     const [aw,ai]=select('Valor',[['100','R$ 100,00'],['50','R$ 50,00']],String(u.amount||100));
@@ -68,10 +75,10 @@
      if(!confirm((status==='paid'?'Confirmar recebimento de ':'Marcar como pendente ')+u.name+'?'))return;
      await call('admin/payment',{id:u.id,month,status,amount:Number(ai.value)});message.textContent='Registro atualizado.';await load()
     })));
-    c.append(row)
+    panels.pagamentos.append(row)
    }
-   if(!members.length)c.append(el('p','Nenhum filho ativo cadastrado.','contrib-muted'));
-   const details=el('details');details.append(el('summary','Gerenciar pessoas e acessos'));
+   if(!members.length)panels.pagamentos.append(el('p','Nenhum filho ativo cadastrado.','contrib-muted'));
+   const details=el('div');details.append(el('h3','Gerenciar pessoas e acessos'));
    for(const u of adminData.users){
     const row=el('article','','contrib-person');row.append(el('b',u.name),el('p',(u.login||'Sem login')+' · '+(u.role==='admin'?'Administrador':'Filho')+(u.active?'':' · acesso suspenso'),'contrib-muted'));
     const [rw,ri]=select('Perfil',roles,u.role==='admin'?'admin':'filho');row.append(rw);
@@ -82,10 +89,10 @@
    const form=el('form'),[nw,ni]=field('Nome','text','',{required:true,maxLength:100}),[lw,li]=field('Usuário','text','',{required:true,minLength:3,maxLength:32}),[pw,pi]=field('Senha inicial','password','',{required:true,minLength:10,maxLength:200}),[rw,ri]=select('Perfil',roles,'filho');
    pi.autocomplete='new-password';const submit=el('button','Adicionar pessoa','contrib-btn');form.append(nw,lw,pw,rw,submit);
    form.onsubmit=e=>{e.preventDefault();run(async()=>{await call('admin/user',{name:ni.value,login:li.value,password:pi.value,role:ri.value});message.textContent='Pessoa cadastrada.';await load()})()};
-   details.append(form);c.append(details);
-   const pix=el('details');pix.append(el('summary','Configurar Pix'));
+   details.append(el('h3','Adicionar pessoa'),form);panels.pessoas.append(details);
+   const pix=el('div');pix.append(el('h3','Configurar Pix'));
    const pf=el('form'),s=adminData.settings||{},[kw,ki]=field('Chave Pix','text',s.pix_key||'',{required:true,maxLength:77}),[nw2,ni2]=field('Nome do recebedor','text',s.merchant||'',{required:true,maxLength:25}),[cw,ci]=field('Cidade','text',s.city||'',{required:true,maxLength:15});
-   pf.append(kw,nw2,cw,el('button','Salvar Pix','contrib-btn'));pf.onsubmit=e=>{e.preventDefault();run(async()=>{await call('admin/pix',{key:ki.value,merchant:ni2.value,city:ci.value});message.textContent='Pix configurado.';await load()})()};pix.append(pf);c.append(pix);wrap.append(c);
+   pf.append(kw,nw2,cw,el('button','Salvar Pix','contrib-btn'));pf.onsubmit=e=>{e.preventDefault();run(async()=>{await call('admin/pix',{key:ki.value,merchant:ni2.value,city:ci.value});message.textContent='Pix configurado.';await load()})()};pix.append(pf);panels.pix.append(pix);wrap.append(c);
   }
   wrap.append(el('p','Carregando cartela…','contrib-muted'));
   try{await load()}catch(e){wrap.replaceChildren(message);fail(e)}

@@ -83,11 +83,11 @@ async function saveGeminiKeys(data){try{$('keyStatus').textContent='Salvando no 
  const result=await response.json();if(!response.ok)throw Error(result.error||'Não foi possível entrar.');token=result.token;
  me=await (await api('/api/me')).json();$('login').hidden=true;$('workspace').hidden=false;
  window.renderContributions($('contributionSite'),async(path,body)=>(await api(path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).json());
- $('hello').textContent='Olá, '+me.name;$('admin').hidden=me.role!=='admin';await refresh();if(me.role==='admin'){loadGeminiKeys();loadSuggestions();}
+ $('hello').textContent='Olá, '+me.name;$('admin').hidden=me.role!=='admin';await refresh();if(me.role==='admin'){window.openAdminTabs();loadGeminiKeys();loadSuggestions();}
  }catch(e){token='';error(e)}}
 $('loginForm').onsubmit=e=>{e.preventDefault();enterAccount('/api/login',{login:$('loginName').value,password:$('loginPassword').value})};
 $('registerForm').onsubmit=e=>{e.preventDefault();enterAccount('/api/register',{name:$('registerName').value,login:$('registerLogin').value,password:$('registerPassword').value})};
-$('logout').onclick=()=>{token='';me=null;$('contributionSite').replaceChildren();release();$('workspace').hidden=true;$('login').hidden=false;$('songs').replaceChildren();clear()};
+$('logout').onclick=()=>{window.closeAdminTabs();token='';me=null;$('contributionSite').replaceChildren();release();$('workspace').hidden=true;$('login').hidden=false;$('songs').replaceChildren();clear()};
 $('keyForm').onsubmit=e=>{e.preventDefault();saveGeminiKeys({qwenKey:$('qwenKey').value.trim(),qwenWorkspace:$('qwenWorkspace').value.trim(),qwenRegion:$('qwenRegion').value,primaryKey:$('geminiPrimary').value.trim(),fallbackKey:$('geminiFallback').value.trim(),deepseekKey:$('deepseekFallback').value.trim()})};
 $('clearGemini').onclick=()=>{if(confirm('Remover todas as chaves de transcrição do servidor?'))saveGeminiKeys({clear:true})};
 

@@ -4,7 +4,7 @@ Aplicativo Android e versão web instalável para organizar cantos, gravar e ouv
 
 ## Versão atual
 
-- **Android 0.0.42** — calendário, agenda offline e aviso de atualização ao abrir. APK assinado disponível em Releases.
+- **Android 0.0.43** — cartela mensal, Pix e painel de contribuições. APK assinado disponível em Releases.
 - **Web 0.0.41** — aplicativo web instalável no iPhone e botão de download Android.
 - A publicação no servidor de produção é independente da publicação no GitHub. Confira o histórico antes de atualizar o VPS.
 
@@ -43,3 +43,7 @@ Este repositório não inclui credenciais, banco de produção, chave de assinat
 [Histórico detalhado por versão](docs/HISTORICO-VERSOES.md)
 
 O app consulta a Release mais recente do GitHub e o manifesto do servidor de cantos. O download abre no navegador e a instalação exige confirmação do Android.
+
+## Cartela de contribuição
+
+Entre com uma conta para consultar a cartela. Administradores configuram o Pix e confirmam os pagamentos manualmente. As contas existentes aparecem no painel. [Prévia visual](docs/previa-contribuicoes.png).

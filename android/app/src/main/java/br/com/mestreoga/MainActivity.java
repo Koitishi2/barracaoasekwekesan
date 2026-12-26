@@ -20,6 +20,7 @@ public class MainActivity extends Activity {
     private LocalRecordings recordings;
     private SpeechReader reader;
     private CloudSync cloud;
+    private ContributionsBridge contributions;
     private UpdateManager updater;
     private SecureBackup backup;
     private java.io.File pendingBackupFile;
@@ -43,6 +44,7 @@ public class MainActivity extends Activity {
         recordings = new LocalRecordings(this);
         web.addJavascriptInterface(recordings, "Recordings");
         cloud=new CloudSync(this,recordings);web.addJavascriptInterface(cloud,"CloudSync");
+        contributions=new ContributionsBridge(this,cloud);web.addJavascriptInterface(contributions,"ContributionsBridge");
         backup=new SecureBackup(this,recordings);web.addJavascriptInterface(backup,"Backup");
         updater=new UpdateManager(this);web.addJavascriptInterface(updater,"Updater");
         reader=new SpeechReader(this);web.addJavascriptInterface(reader,"Reader");
@@ -97,6 +99,9 @@ public class MainActivity extends Activity {
         try{data.put("message",message);}catch(Exception ignored){}
         final String json=data.toString();
         runOnUiThread(new Runnable(){public void run(){if(web!=null)web.evaluateJavascript("window.readerEvent && window.readerEvent("+json+")",null);}});
+    }
+    public void contributionResult(int id,int status,String result) {
+        runOnUiThread(()->{if(web!=null)web.evaluateJavascript("window.contributionResponse && window.contributionResponse("+id+","+status+","+org.json.JSONObject.quote(result)+")",null);});
     }
     public void notifyCloud(final String json) {
         runOnUiThread(new Runnable(){public void run(){if(web!=null)web.evaluateJavascript("window.cloudEvent && window.cloudEvent("+json+")",null);}});
@@ -183,6 +188,7 @@ public class MainActivity extends Activity {
         if (web != null) web.evaluateJavascript("window.resumeFromBackground && window.resumeFromBackground()", null);
     }
     @Override protected void onDestroy() {
+        if(contributions!=null)contributions.close();
         if(cloud!=null)cloud.close();
         if(updater!=null)updater.close();
         if(backup!=null)backup.close();

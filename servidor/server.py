@@ -2,6 +2,7 @@
 """Private Asé Kwe Kesan catalog. Run behind an HTTPS reverse proxy."""
 import argparse, base64, hashlib, hmac, json, math, os, re, secrets, shutil, sqlite3
 import struct, subprocess, tempfile, threading, time, uuid, wave
+import contributions
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -69,6 +70,7 @@ def initialize(root):
         if "login" not in columns: db.execute("ALTER TABLE users ADD COLUMN login TEXT")
         if "password_salt" not in columns: db.execute("ALTER TABLE users ADD COLUMN password_salt TEXT")
         if "password_hash" not in columns: db.execute("ALTER TABLE users ADD COLUMN password_hash TEXT")
+        contributions.initialize(db)
         db.execute("CREATE UNIQUE INDEX IF NOT EXISTS users_login_unique ON users(login) WHERE login IS NOT NULL")
         db.execute("DELETE FROM service_settings WHERE key='openai_transcription'")
         # Backfill full lyrics from the already stored, timed verses.
@@ -493,6 +495,9 @@ class Handler(BaseHTTPRequestHandler):
         return n
 
     def do_GET(self):
+        contribution_path=urlsplit(self.path).path
+        if contribution_path.startswith("/api/contributions/"):
+            return contributions.handle(self,"GET",contribution_path,connect,digest)
         path = urlsplit(self.path).path
         if path == "/updates/latest.json" or re.fullmatch(r"/updates/ase-kwe-kesan-[0-9.]+\.apk", path):
             filename=path.rsplit("/",1)[-1];file=Path(__file__).parent/"updates"/filename
@@ -545,7 +550,7 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
-        if path in ("/", "/app.js", "/style.css"):
+        if path in ("/", "/app.js", "/style.css", "/qrcode.js", "/contributions-ui.js", "/contributions.css"):
             file = WEB / ({"/": "index.html"}.get(path, path[1:]))
             body = file.read_bytes()
             self.send_response(200)
@@ -640,6 +645,9 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(404, {"error":"Rota não encontrada."})
 
     def do_POST(self):
+        contribution_path=urlsplit(self.path).path
+        if contribution_path.startswith("/api/contributions/"):
+            return contributions.handle(self,"POST",contribution_path,connect,digest)
         path = urlsplit(self.path).path
         suggestion=re.fullmatch(r"/api/songs/([a-f0-9]{32})/suggestions",path)
         if suggestion:

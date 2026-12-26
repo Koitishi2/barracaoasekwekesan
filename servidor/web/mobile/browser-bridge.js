@@ -207,6 +207,7 @@
     if (!response.ok) { const error = await response.json().catch(() => ({})); throw new Error(error.error || 'Falha HTTP ' + response.status); }
     return response;
   }
+  window.ContributionWeb=async(path,body)=>(await request(path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).json();
   async function browse() {
     try { const data = await (await request('/api/catalog')).json(); cloud('catalog', 'Catálogo atualizado.', { songs: data.songs || [] }); }
     catch (error) { cloud('error', error.message || 'Não foi possível carregar os cantos publicados.'); }

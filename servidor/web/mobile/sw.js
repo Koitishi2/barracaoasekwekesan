@@ -1,8 +1,8 @@
-const CACHE_NAME = 'ase-kwe-kesan-web-v5';
+const CACHE_NAME = 'ase-kwe-kesan-web-v6';
 const SHELL = [
   './', './index.html', './style.css', './browser-bridge.js', './pwa.js',
   './intro.js', './references.js', './knowledge.js', './timeline.js', './alignment.js',
-  './calendar.js', './update-notice.js', './app.js', './toques-ui.js', './recordings.js', './enhancements.js',
+  './qrcode.js', './contributions.css', './contributions-ui.js', './contributions-adapter.js', './calendar.js', './update-notice.js', './app.js', './toques-ui.js', './recordings.js', './enhancements.js',
   './abertura.mp4', './painel-verde.webp', './logo.png', './arte.jpg', './header-art.svg', './tridente.svg'
 ];
 self.addEventListener('install', event => {

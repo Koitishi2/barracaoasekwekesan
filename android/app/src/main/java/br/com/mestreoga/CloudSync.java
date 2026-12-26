@@ -71,5 +71,6 @@ public final class CloudSync {
     private HttpURLConnection open(String path,String token,String method)throws Exception{HttpURLConnection c=(HttpURLConnection)new URL(BASE+path).openConnection();c.setRequestMethod(method);c.setConnectTimeout(20000);c.setReadTimeout(120000);if(token!=null&&!token.isEmpty())c.setRequestProperty("Authorization","Bearer "+token);c.setRequestProperty("Accept","application/json");return c;}
     private static String read(InputStream in)throws Exception{ByteArrayOutputStream o=new ByteArrayOutputStream();byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1)o.write(b,0,n);return new String(o.toByteArray(),StandardCharsets.UTF_8);}
     private void event(String type,String message){try{JSONObject o=new JSONObject();o.put("type",type);o.put("message",message);activity.notifyCloud(o.toString());}catch(Exception ignored){}}
+    String sessionToken(){return prefs.getString("token","");}
     void close(){closed=true;jobs.shutdown();}
 }

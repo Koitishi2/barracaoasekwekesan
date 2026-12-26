@@ -10,7 +10,7 @@ Aplicativo Android e versão web instalável para organizar cantos, gravar e ouv
 
 ## Baixar
 
-Acesse [Releases](../../releases) e escolha o APK da versão desejada. Para uso normal, prefira a versão mais recente. O Android pode solicitar autorização para instalar a partir da origem escolhida.
+Acesse [Releases](https://github.com/Koitishi2/barracaoasekwekesan/releases) e escolha o APK da versão desejada. Para uso normal, prefira a versão mais recente. O Android pode solicitar autorização para instalar a partir da origem escolhida.
 
 ## Estrutura
 
@@ -39,3 +39,5 @@ O servidor usa Python, SQLite e ffmpeg. As configurações de produção e chave
 ## Segurança e conteúdo
 
 Este repositório não inclui credenciais, banco de produção, chave de assinatura ou gravações privadas. As letras automáticas e os guias de toque precisam de revisão humana. As fontes e limitações estão documentadas em `docs/`.
+
+[Histórico detalhado por versão](docs/HISTORICO-VERSOES.md)

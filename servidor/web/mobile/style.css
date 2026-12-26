@@ -136,3 +136,10 @@ body:not([data-page="home"]) .account-indicator{top:10px;max-width:180px}
 .pwa-help-card{width:min(100%,28rem);padding:1.35rem;border:1px solid #d3aa54;border-radius:1rem;background:#103423;color:#ffedc2;box-shadow:0 1rem 4rem #0009}
 .pwa-help-card h2{margin:.1rem 0 .75rem;font-size:1.45rem}
 .pwa-help-card p{line-height:1.55}
+
+.cal-tabs,.cal-month{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}.cal-tabs button,.cal-month button,.cal-item button,.cal-import{border:1px solid #a9792b;border-radius:10px;background:#103c26;color:#ffe0a0;padding:8px 12px}.cal-tabs .selected{background:#e9b958;color:#142316}.cal-month select{flex:1;min-width:100px;background:#103c26;color:#ffe0a0;border:1px solid #a9792b;border-radius:10px}.cal-item{padding:12px 0;border-bottom:1px solid #355343;display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between}.cal-check{display:block;padding:8px 0}.cal-import input{max-width:100%}#calMeter{width:100%}
+
+.update-notice-overlay{position:fixed;inset:0;z-index:1000;background:#000a;display:grid;place-items:center;padding:20px}
+.update-notice-card{width:min(100%,420px);padding:22px;border:1px solid #b78937;border-radius:18px;background:#103324;color:#fff0d0;box-shadow:0 12px 40px #0009}
+.update-notice-card h2{font:700 24px Georgia,serif;margin:0 0 10px}.update-notice-card p{line-height:1.5}
+#calExport,.cal-import{display:inline-block;background:#103c26;color:#ffe0a0;border:1px solid #a9792b;border-radius:10px;padding:9px 12px}

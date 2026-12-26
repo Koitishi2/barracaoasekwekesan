@@ -205,7 +205,7 @@ def _gemini_one(key,audio):
     try:
         payload={"model":"gemini-transcribe-1","input":[{"type":"audio","uri":uri,"mime_type":mime}],
             "generation_config":{"transcription_config":{"language_codes":["pt-BR"],
-                "custom_vocabulary":["Asé Kwe San","Exu","Tranca-Ruas","Maria Mulambo","Tata Caveira","Zé Pilintra","Pombagira","Ogã","atabaque","Jurema"],
+                "custom_vocabulary":["Asé Kwe San","Exu","Tranca-Ruas","Maria Mulambo","Tata Caveira","Zé Pilintra","Pombagira","Ogã","atabaque","Jurema","Legba","Aizan","Bessém","Dan","Sogbô","Hevioso","Azonsu","Sakpatá","Mawu","Lissá","Loko","Agué","Agbê","Tobossi","Vodunsi","Doté","Doné","Huntó","Sató","Bravum","Adarrum","Zandró","Dorozan","Xirê","Asé","Ekédi"],
                 "mode":{"type":"verbatim","timestamp_granularities":["word"]}}}}
         req=Request("https://generativelanguage.googleapis.com/v1beta/interactions",data=json.dumps(payload,ensure_ascii=False).encode(),
             headers={"x-goog-api-key":key,"Content-Type":"application/json"},method="POST")

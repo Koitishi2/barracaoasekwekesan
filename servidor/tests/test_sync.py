@@ -89,8 +89,14 @@ class SyncTests(unittest.TestCase):
         self.assertIn(b'Consultando a vers\xc3\xa3o do APK',home)
         code,_,appjs=self.call("/app.js");self.assertEqual(code,200)
         self.assertIn(b"/updates/latest.json",appjs);self.assertIn(b"manifest.versionName",appjs)
-        code,_,body=self.call("/updates/latest.json");self.assertEqual(code,200);self.assertEqual(json.loads(body)["versionCode"],36)
-        self.assertEqual(self.call("/updates/ase-kwe-kesan-0.0.18.apk")[0],200)
+        # Distribution artifacts are deliberately excluded from Git.
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);updates=root/"updates";updates.mkdir()
+            (updates/"latest.json").write_text(json.dumps({"versionCode":41}),encoding="utf-8")
+            (updates/"ase-kwe-kesan-0.0.18.apk").write_bytes(b"fixture")
+            with patch.object(server,"__file__",str(root/"server.py")):
+                code,_,body=self.call("/updates/latest.json");self.assertEqual(code,200);self.assertEqual(json.loads(body)["versionCode"],41)
+                self.assertEqual(self.call("/updates/ase-kwe-kesan-0.0.18.apk")[0],200)
 
     def test_transcription_keys_are_admin_only_masked_and_clearable(self):
         code,_,body=self.call("/api/register","POST",data=json.dumps({"name":"Conta","login":"transcribe.member","password":"senha-de-teste-123"}).encode())

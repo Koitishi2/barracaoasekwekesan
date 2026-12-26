@@ -26,7 +26,34 @@ final class DomainTerms {
             case "nana": return "Nanã";
             case "omolu": return "Omolu";
             case "obaluae": return "Obaluaiê";
-            case "ataque": return word;
+            case "legba": return "Legba";
+            case "aizan": return "Aizan";
+            case "dan": return "Dan";
+            case "sogbo": return "Sogbô";
+            case "hevioso": return "Hevioso";
+            case "azonsu": return "Azonsu";
+            case "sakpata": return "Sakpatá";
+            case "mawu": return "Mawu";
+            case "lissa": return "Lissá";
+            case "loko": return "Loko";
+            case "ague": return "Agué";
+            case "agbe": return "Agbê";
+            case "tobossi": return "Tobossi";
+            case "vodunsi": return "Vodunsi";
+            case "dote": return "Doté";
+            case "done": return "Doné";
+            case "hunto": return "Huntó";
+            case "sato": return "Sató";
+            case "bravum": return "Bravum";
+            case "adarrum": return "Adarrum";
+            case "zandro": return "Zandró";
+            case "dorozan": return "Dorozan";
+            case "xire": return "Xirê";
+            case "ase": return "Asé";
+            case "ekedi": return "Ekédi";
+            case "oga": return "Ogã";
+            case "bmessem": return "Bessém";
+
             default: return word;
         }
     }

@@ -7,12 +7,13 @@ const paths={
  home:'<path d="m3 11 9-8 9 8v10h-6v-7H9v7H3z"/>',
  music:'<path d="M9 18V5l12-2v13M9 9l12-2"/><ellipse cx="6" cy="19" rx="3" ry="2"/><ellipse cx="18" cy="17" rx="3" ry="2"/>',
  drum:'<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="m4 5 3 15q5 3 10 0l3-15M6 9l11 11M18 9 7 20"/>',
+ calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 2v6m10-6v6M3 11h18"/>',
  book:'<path d="M12 6q-5-4-10-2v14q5-2 10 3 5-5 10-3V4q-5-2-10 2zm0 0v15"/>',
  external:'<path d="M13 5h6v6m0-6-9 9M5 8v11h11"/>',
  update:'<path d="M12 3v12m-5-5 5 5 5-5M5 20h14"/>'
 };
 const ico=n=>'<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">'+paths[n]+'</svg>';
-const navs=[['home','Início','home'],['recordings','Gravar','mic'],['songs','Cantos','music'],['rhythms','Toques','drum'],['library','Acervo','book'],['updates','Att. app','update']];
+const navs=[['home','Início','home'],['recordings','Gravar','mic'],['songs','Cantos','music'],['rhythms','Toques','drum'],['calendar','Calendário','calendar'],['library','Acervo','book']];
 let page='home',section='',query='',songQueue=[],songIndex=-1,activeCantoRows=[],authPending=false;
 function refreshAccountIndicator(){const bar=$('accountIndicator');if(!bar||!window.CloudSync)return;const active=CloudSync.configured();bar.hidden=!active;if(active)$('accountLabel').textContent=CloudSync.accountName()||'Conta'}
  const navRoot=$('nav');
@@ -39,6 +40,7 @@ function go(p,preserveIntro=false){
  else if(p==='recordings'||p==='local')window.recordingsScreen?.();
  else if(p==='songs')songs();
  else if(p==='rhythms')browse('rhythms');
+ else if(p==='calendar')window.calendarScreen?.();
  else if(p==='library')browse('library');
  else if(p==='updates')updateScreen();
 }
@@ -50,9 +52,9 @@ function openLink(url){
 function linkButton(label,url){return '<button class="link" data-url="'+esc(url)+'">'+esc(label)+' '+ico('external')+'</button>'}
 function bindLinks(){main.querySelectorAll('[data-url]').forEach(b=>b.onclick=()=>openLink(b.dataset.url))}
 function home(){
- const cards=[['songs','music','Cantos','Cantos da casa e referências'],['recordings','mic','Gravações','Gravar e importar áudio'],['rhythms','drum','Toques de atabaque','Pesquisar por tradição'],['library','book','Acervo de estudos','Ler e ouvir os textos']];
- main.innerHTML='<div class="dashboard"><section class="home-welcome"><span class="home-eyebrow">BEM-VINDO AO BARRACÃO</span><h1>Vozes que guardam a tradição</h1><p>Cantos, toques e memórias do Asé Kwe Kesan em um só lugar.</p><div class="home-ornament" aria-hidden="true">✦　✧　✦</div></section><button class="dash-record" id="homeRecord"><span class="dash-mic">'+ico('mic')+'</span><span><b>Gravar um canto</b><small>Grave, revise e publique neste aparelho</small></span><span class="dash-arrow">→</span></button><section class="home-offline"><span class="home-offline-icon">♫</span><span><b>Seu acervo, mesmo sem internet</b><small>Salve os cantos publicados para ouvir offline.</small></span><button data-dash="songs" aria-label="Abrir cantos">›</button></section><h2 class="dash-heading">Explore o acervo</h2><div class="dash-grid">'+cards.map(([p,i,t,d],n)=>'<button class="dash-tile dash-'+n+'" data-dash="'+p+'"><span class="dash-icon">'+ico(i)+'</span><span class="dash-chevron">›</span><b>'+t+'</b><small>'+d+'</small></button>').join('')+'</div></div>';
- $('homeRecord').onclick=()=>go('recordings');main.querySelectorAll('[data-dash]').forEach(b=>b.onclick=()=>go(b.dataset.dash));
+ const cards=[['songs','music','Cantos','Cantos da casa e referências'],['recordings','mic','Gravações','Gravar e importar áudio'],['rhythms','drum','Toques de atabaque','Pesquisar por tradição'],['library','book','Acervo de estudos','Ler e ouvir os textos'],['calendar','calendar','Calendário','Agenda e guia do ano'],['updates','update','Atualizar app','Verificar nova versão']];
+ main.innerHTML='<div class="dashboard"><section class="home-welcome"><span class="home-eyebrow">BEM-VINDO AO BARRACÃO</span><h1>Vozes que guardam a tradição</h1><p>Cantos, toques e memórias do Asé Kwe Kesan em um só lugar.</p><div class="home-ornament" aria-hidden="true">✦　✧　✦</div></section><button class="dash-record" id="homeRecord"><span class="dash-mic">'+ico('mic')+'</span><span><b>Gravar um canto</b><small>Grave, revise e publique neste aparelho</small></span><span class="dash-arrow">→</span></button><section class="home-offline"><span class="home-offline-icon">♫</span><span><b>Seu acervo, mesmo sem internet</b><small>Salve os cantos publicados para ouvir offline.</small></span><button data-dash="songs" aria-label="Abrir cantos">›</button></section><div class="rec-actions"><button id="replayOpening" class="rec-btn">Rever vídeo de abertura</button></div><h2 class="dash-heading">Explore o acervo</h2><div class="dash-grid">'+cards.map(([p,i,t,d],n)=>'<button class="dash-tile dash-'+n+'" data-dash="'+p+'"><span class="dash-icon">'+ico(i)+'</span><span class="dash-chevron">›</span><b>'+t+'</b><small>'+d+'</small></button>').join('')+'</div></div>';
+ $('replayOpening').onclick=()=>window.replayIntro?.();$('homeRecord').onclick=()=>go('recordings');main.querySelectorAll('[data-dash]').forEach(b=>b.onclick=()=>go(b.dataset.dash));
 }
 function songs(){
  const local=(window.Recordings?JSON.parse(Recordings.list()):[]).filter(x=>x.published);
@@ -73,9 +75,14 @@ function updateScreen(){
 }
 function refreshLocalCantoCards(){const box=$('localSongs');if(!box)return;const items=(window.Recordings?JSON.parse(Recordings.list()):[]).filter(x=>x.published);box.innerHTML=items.length?items.map(x=>'<button class="row" data-local="'+esc(x.id)+'"><span class="mark">'+ico('music')+'</span><span><b>'+esc(x.title)+'</b><small>'+esc(x.category)+' · '+esc(x.singer)+(x.syncState==='synced'?' · sincronizado':' · somente neste aparelho')+'</small></span><span class="arr">›</span></button>').join(''):'<p class="note">Nenhum canto salvo neste aparelho.</p>';box.querySelectorAll('[data-local]').forEach(b=>b.onclick=()=>{const x=JSON.parse(Recordings.get(b.dataset.local));openCantoPlayer(x,true,items,x.id)})}
 function formatSongTime(seconds){if(!Number.isFinite(seconds))return '0:00';seconds=Math.max(0,Math.floor(seconds));return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')}
-function cantoWords(row){return Array.isArray(row?.words)&&row.words.length?row.words:[{word:row?.text||'',start:Number(row?.start||0),end:Number(row?.end||0)}]}
+function cantoWords(row){
+ const text=String(row?.text||'').trim(), given=Array.isArray(row?.words)?row.words:[];
+ if(given.length&&(!text||norm(given.map(w=>w.word||w.text||'').join(' ').replace(/\s+/g,' ').trim())===norm(text)))return given;
+ const words=text.split(/\s+/).filter(Boolean), start=Number(row?.start||0), end=Number(row?.end||start);
+ return words.map((word,i)=>({word,start:start+(end-start)*i/words.length,end:start+(end-start)*(i+1)/words.length}));
+}
 function cantoWordsMarkup(row){return cantoWords(row).map((w,i)=>'<span class="karaoke-word" data-word="'+i+'">'+esc(w.word||w.text||'')+'</span>').join(' ')}
-function renderCantoLyrics(target,rows){target.innerHTML=rows.map((row,i)=>'<div class="karaoke-line" data-line="'+i+'">'+esc(row.text||cantoWords(row).map(w=>w.word||'').join(' '))+'</div>').join('')||'<div class="karaoke-empty">A letra deste canto ainda não está cadastrada.</div>'}
+function renderCantoLyrics(target,rows){target.innerHTML=rows.map((row,i)=>'<div class="karaoke-line" data-line="'+i+'">'+cantoWordsMarkup(row)+'</div>').join('')||'<div class="karaoke-empty">A letra deste canto ainda não está cadastrada.</div>'}
 function updateCantoKaraoke(rows,time){let active=rows.findIndex((row,i)=>time>=Number(row.start||0)&&(time<Number(row.end||Infinity)||i===rows.length-1));const stage=$('cantoStageText'),label=$('cantoStageLabel'),full=$('cantoLyricsText');if(!stage)return;const row=rows[active];if(active<0||!row){stage.innerHTML='<span class="canto-stage-hint">♪</span>';stage.dataset.row='';if(label)label.textContent=time<(Number(rows[0]?.start||0))?'INTRODUÇÃO':'INTERLÚDIO';}else{if(stage.dataset.row!==String(active)){stage.innerHTML=cantoWordsMarkup(row);stage.dataset.row=String(active);if(label)label.textContent='VERSO '+(active+1)+' DE '+rows.length;}const words=cantoWords(row);stage.querySelectorAll('.karaoke-word').forEach((el,i)=>{const word=words[i]||{},start=Number(word.start??row.start??0),end=Number(word.end??row.end??start);el.classList.toggle('is-spoken',time>=end);el.classList.toggle('is-current',time>=start&&time<end);});}if(full&&!full.hidden)full.querySelectorAll('.karaoke-line').forEach((line,i)=>{const current=i===active;line.classList.toggle('current',current);line.querySelectorAll('.karaoke-word').forEach((el,j)=>{const w=cantoWords(rows[i])[j]||{},start=Number(w.start??rows[i]?.start??0),end=Number(w.end??rows[i]?.end??start);el.classList.toggle('is-spoken',time>=end);el.classList.toggle('is-current',current&&time>=start&&time<end);});});}
 function openCantoPlayer(item,isLocal,queue,id){songQueue=queue||[];songIndex=songQueue.findIndex(x=>x.id===id);const box=$('songPlayer');if(!box)return;let rows=Array.isArray(item.rows)?item.rows:[];activeCantoRows=rows;const src=isLocal?'https://recordings.local/audio/'+encodeURIComponent(item.id)+'.wav':CloudSync.streamUrl(item.id);if(!src){box.innerHTML='<p class="note">Não foi possível abrir este áudio.</p>';return}
  const bars=Array.from({length:56},(_,i)=>'<i style="height:'+((18+(Math.abs(Math.sin(i*4.73)*Math.cos(i*.37))*76)|0))+'%"></i>').join('');
@@ -89,7 +96,7 @@ window.updateEvent=e=>{const el=$('updateStatus');if(el)el.textContent=e.message
 
 function browse(kind){
  if(kind==='rhythms'&&window.renderToquesTraining){window.renderToquesTraining();return}
- const isRh=kind==='rhythms',items=isRh?RHYTHMS:KNOWLEDGE,cats=[...new Set(items.map(x=>x.category))];
+ const isRh=kind==='rhythms'||kind==='rhythmReferences',items=isRh?RHYTHMS:KNOWLEDGE,cats=[...new Set(items.map(x=>x.category))];
  main.innerHTML='<h1 class="page-title">'+(isRh?'Toques de atabaque':'Acervo de estudos')+'</h1><p class="note">'+(isRh?'Referências por tradição. As variações são definidas pela casa.':'Leituras públicas para estudo. As tradições e as classificações variam entre casas.')+'</p><input class="search" id="knowledgeSearch" placeholder="Buscar por nome"><div class="chips" id="knowledgeChips"></div><div id="knowledgeList"></div>';
  section='Todos';
  function render(){
@@ -111,7 +118,7 @@ function detail(item,back){
 window.readerEvent=e=>{if($('readerStatus'))$('readerStatus').textContent=e.message||''};
 function fmt(t){return Number.isFinite(t)?Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0'):'0:00'}
 window.handleBack=()=>{if(!$('intro').hidden){window.finishIntro();return true}if(page!=='home'){go('home');return true}return false};
-window.pauseForBackground=()=>{audio.pause();window.Reader?.stop();window.pauseIntro?.()};
+window.pauseForBackground=()=>{audio.pause();document.querySelectorAll('audio,video').forEach(m=>m.pause());window.stopToqueGuide?.();window.Reader?.stop();window.pauseIntro?.()};
 window.resumeFromBackground=()=>window.resumeIntro?.();
 refreshAccountIndicator();$('accountLogout').onclick=()=>{if(!window.CloudSync)return;const button=$('accountLogout');button.disabled=true;button.textContent='Saindo…';const notice=document.createElement('div');notice.id='logoutNotice';notice.className='logout-notice';notice.setAttribute('role','status');notice.textContent='Encerrando sessão…';main.prepend(notice);CloudSync.logout();refreshAccountIndicator();setTimeout(()=>{button.disabled=false;button.textContent='Sair'},500)};go('home',true);
 

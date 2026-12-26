@@ -47,6 +47,7 @@ public class MainActivity extends Activity {
         updater=new UpdateManager(this);web.addJavascriptInterface(updater,"Updater");
         reader=new SpeechReader(this);web.addJavascriptInterface(reader,"Reader");
         web.addJavascriptInterface(new Links(), "Links");
+        web.addJavascriptInterface(new CalendarFiles(this), "CalendarFiles");
         web.setWebChromeClient(new WebChromeClient() {
             @Override public boolean onConsoleMessage(android.webkit.ConsoleMessage message) {
                 android.util.Log.d("AppWebView", message.message()+" @"+message.sourceId()+":"+message.lineNumber());
@@ -129,6 +130,7 @@ public class MainActivity extends Activity {
     }
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if(requestCode==75){CalendarFiles.finish(this,resultCode,data);return;}
         if(requestCode==72&&resultCode==RESULT_OK&&data!=null&&data.getData()!=null&&recordings!=null) {
             recordings.importAudio(data.getData());
         }
@@ -165,7 +167,11 @@ public class MainActivity extends Activity {
             }
         });
     }
+    public void calendarExportResult(boolean ok) {
+        if(web!=null)web.evaluateJavascript("window.calendarExportStatus && window.calendarExportStatus("+ok+")",null);
+    }
     @Override protected void onPause() {
+        getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if(recordings!=null&&recordings.isRecording())recordings.stop();
         if(recordings!=null)recordings.stopLevelMonitor();
         if(reader!=null)reader.stop();

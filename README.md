@@ -4,7 +4,7 @@ Aplicativo Android e versão web instalável para organizar cantos, gravar e ouv
 
 ## Versão atual
 
-- **Android 0.0.40** — correção local da letra completa e da sincronização de metadados. APK assinado disponível em Releases.
+- **Android 0.0.42** — calendário, agenda offline e aviso de atualização ao abrir. APK assinado disponível em Releases.
 - **Web 0.0.41** — aplicativo web instalável no iPhone e botão de download Android.
 - A publicação no servidor de produção é independente da publicação no GitHub. Confira o histórico antes de atualizar o VPS.
 
@@ -41,3 +41,5 @@ O servidor usa Python, SQLite e ffmpeg. As configurações de produção e chave
 Este repositório não inclui credenciais, banco de produção, chave de assinatura ou gravações privadas. As letras automáticas e os guias de toque precisam de revisão humana. As fontes e limitações estão documentadas em `docs/`.
 
 [Histórico detalhado por versão](docs/HISTORICO-VERSOES.md)
+
+O app consulta a Release mais recente do GitHub e o manifesto do servidor de cantos. O download abre no navegador e a instalação exige confirmação do Android.

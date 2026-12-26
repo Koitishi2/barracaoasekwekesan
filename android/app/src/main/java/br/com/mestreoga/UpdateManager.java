@@ -24,29 +24,65 @@ public final class UpdateManager {
 
     UpdateManager(MainActivity activity) { this.activity = activity; }
 
+    private static final String GITHUB = "https://api.github.com/repos/Koitishi2/barracaoasekwekesan/releases/latest";
+    private static final String GITHUB_DOWNLOAD = "https://github.com/Koitishi2/barracaoasekwekesan/releases/download/";
+    private static final class Release {
+        final int code; final String name,url;
+        Release(int code,String name,String url){this.code=code;this.name=name;this.url=url;}
+    }
+    private JSONObject fetch(String address)throws Exception {
+        HttpURLConnection c=(HttpURLConnection)new URL(address).openConnection();
+        try {
+            c.setConnectTimeout(8000);c.setReadTimeout(12000);c.setUseCaches(false);
+            c.setRequestProperty("Cache-Control","no-cache");
+            c.setRequestProperty("User-Agent","AseKweKesan-Android");
+            c.setRequestProperty("Accept","application/json");
+            if(c.getResponseCode()!=200)throw new IOException("Servidor indisponível.");
+            return new JSONObject(read(c.getInputStream()));
+        }finally{c.disconnect();}
+    }
+    private Release githubRelease()throws Exception {
+        JSONObject data=fetch(GITHUB);
+        String tag=data.getString("tag_name");
+        java.util.regex.Matcher m=java.util.regex.Pattern.compile("android-v(\\d+)\\.(\\d+)\\.(\\d+)").matcher(tag);
+        if(!m.matches()||data.optBoolean("draft")||data.optBoolean("prerelease"))throw new IOException("Versão inválida.");
+        int major=Integer.parseInt(m.group(1)),minor=Integer.parseInt(m.group(2)),patch=Integer.parseInt(m.group(3));
+        int code=major*1000000+minor*1000+patch;
+        String name=tag.substring("android-v".length()),file="ase-kwe-kesan-"+name+".apk";
+        String expected=GITHUB_DOWNLOAD+tag+"/"+file;
+        org.json.JSONArray assets=data.getJSONArray("assets");
+        for(int i=0;i<assets.length();i++){
+            JSONObject a=assets.getJSONObject(i);
+            if(file.equals(a.optString("name"))&&expected.equals(a.optString("browser_download_url")))
+                return new Release(code,name,expected);
+        }
+        throw new IOException("APK da versão não encontrado.");
+    }
+    private Release serverRelease()throws Exception {
+        JSONObject data=fetch(MANIFEST);
+        String url=data.getString("apkUrl");
+        if(!url.startsWith(RELEASE_PREFIX)||!url.endsWith(".apk"))throw new IOException("Endereço inválido.");
+        return new Release(data.getInt("versionCode"),data.optString("versionName"),url);
+    }
+    private volatile long checkedAt;
+    private volatile String cachedType="",cachedMessage="";
     @JavascriptInterface public void check() {
-        if (closed) return;
-        jobs.execute(() -> {
-            HttpURLConnection connection = null;
-            try {
-                connection = (HttpURLConnection) new URL(MANIFEST).openConnection();
-                connection.setConnectTimeout(12000);
-                connection.setReadTimeout(20000);
-                if (connection.getResponseCode() != 200) throw new IOException("Não foi possível consultar atualizações.");
-                JSONObject manifest = new JSONObject(read(connection.getInputStream()));
-                int latestCode = manifest.getInt("versionCode");
-                String candidate = manifest.getString("apkUrl");
-                if (!candidate.startsWith(RELEASE_PREFIX) || !candidate.endsWith(".apk"))
-                    throw new IOException("Endereço de atualização inválido.");
-                apkUrl = candidate;
-                int currentCode = activity.getPackageManager().getPackageInfo(activity.getPackageName(), 0).versionCode;
-                if (latestCode > currentCode) event("available", "Atualização " + manifest.optString("versionName") + " disponível.");
-                else event("current", "O aplicativo está atualizado.");
-            } catch (Exception error) {
-                event("error", error.getMessage() == null ? "Falha ao verificar atualização." : error.getMessage());
-            } finally {
-                if (connection != null) connection.disconnect();
+        if(closed)return;
+        jobs.execute(()->{
+            if(System.currentTimeMillis()-checkedAt<300000&&!cachedType.isEmpty()){
+                event(cachedType,cachedMessage);return;
             }
+            Release best=null;
+            try{best=githubRelease();}catch(Exception ignored){}
+            try{Release server=serverRelease();if(best==null||server.code>best.code)best=server;}catch(Exception ignored){}
+            if(best==null){event("error","Não foi possível consultar atualizações agora.");return;}
+            apkUrl=best.url;
+            try {
+                int current=activity.getPackageManager().getPackageInfo(activity.getPackageName(),0).versionCode;
+                cachedType=best.code>current?"available":"current";
+                cachedMessage=best.code>current?"Atualização "+best.name+" disponível.":"O aplicativo está atualizado.";
+                checkedAt=System.currentTimeMillis();event(cachedType,cachedMessage);
+            }catch(Exception e){event("error","Não foi possível verificar a versão instalada.");}
         });
     }
 

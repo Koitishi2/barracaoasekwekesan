@@ -1,0 +1,34 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'br.com.mestreoga'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'br.com.mestreoga.coequecan'
+        minSdk 26
+        targetSdk 34
+        versionCode 40
+        versionName '0.0.40'
+    }
+    signingConfigs {
+        testKey {
+            if (System.getenv("ASE_KEYSTORE_PATH")) {
+                storeFile file(System.getenv("ASE_KEYSTORE_PATH"))
+                storePassword System.getenv("ASE_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("ASE_KEY_ALIAS")
+                keyPassword System.getenv("ASE_KEY_PASSWORD")
+            }
+        }
+    }
+    buildTypes {
+        debug { if (System.getenv("ASE_KEYSTORE_PATH")) signingConfig signingConfigs.testKey }
+        release { if (System.getenv("ASE_KEYSTORE_PATH")) signingConfig signingConfigs.testKey; debuggable false; minifyEnabled false }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+}
+dependencies {
+    implementation files('libs/vosk-android-0.3.75.aar', 'libs/jna-5.19.1.aar')
+}
+

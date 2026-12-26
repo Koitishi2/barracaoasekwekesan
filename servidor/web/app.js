@@ -1,0 +1,105 @@
+'use strict';
+const $=id=>document.getElementById(id);
+let token='',me=null,urls=[];
+async function api(path,options={}){
+ const h=new Headers(options.headers||{});h.set('Authorization','Bearer '+token);
+ const r=await fetch(path,{...options,headers:h,cache:'no-store'});
+ if(!r.ok){let e;try{e=await r.json()}catch{}throw Error(e?.error||'Falha HTTP '+r.status)}
+ return r;
+}
+function error(e){$('error').textContent=e.message||String(e)}
+function clear(){ $('error').textContent=''; }
+function text(tag,content,cls){let el=document.createElement(tag);el.textContent=content;if(cls)el.className=cls;return el}
+async function loadAppDownload(){const link=$('downloadApp'),status=$('downloadStatus');try{const response=await fetch('/updates/latest.json',{cache:'no-store'});if(!response.ok)throw Error('manifest');const manifest=await response.json();const url=new URL(manifest.apkUrl,location.origin);if(url.origin!==location.origin||!/^\/updates\/ase-kwe-kesan-[0-9.]+\.apk$/.test(url.pathname))throw Error('url');link.href=url.pathname;link.download=url.pathname.split('/').pop();link.textContent='Baixar APK Android · v'+manifest.versionName;status.textContent='Versão do APK mais recente publicada · '+manifest.versionName}catch{status.textContent='Baixe a versão Android disponível no servidor.'}}
+function release(){urls.forEach(URL.revokeObjectURL);urls=[]}
+async function refresh(){
+ clear();release();const {songs}=await (await api('/api/catalog')).json();
+ $('songs').replaceChildren();
+ if(!songs.length)$('songs').append(text('p','Nenhum canto publicado.','muted'));
+ for(const s of songs){
+  const card=text('div','','song');card.append(text('b',s.title),text('p',s.category+' · '+s.singer,'muted'));
+  const play=text('button','Ouvir canto');play.type='button';play.onclick=async()=>{try{
+   play.disabled=true;const blob=await (await api('/api/songs/'+s.id+'/audio?format=aac')).blob();
+   const url=URL.createObjectURL(blob);urls.push(url);const audio=document.createElement('audio');audio.controls=true;audio.src=url;card.append(audio);play.remove();audio.play().catch(()=>{});
+   const meta=await (await api('/api/songs/'+s.id)).json();
+   if(meta.rows?.length){
+    const stage=text('div','','karaoke'),line=text('p','','lyrics'),all=text('details','');
+    all.append(text('summary','Ver letra completa'),text('p',meta.rows.map(x=>x.text).join('\n'),'lyrics'));
+    stage.append(line);card.append(stage,all);
+    let frame=0,previous=-2;
+    const paint=()=>{
+     const t=audio.currentTime;
+     const index=meta.rows.findIndex(r=>t>=r.start&&t<r.end);
+     if(index!==previous){previous=index;line.replaceChildren();
+      if(index>=0){const row=meta.rows[index];
+       if(row.words?.length)row.words.forEach(w=>{line.append(text('span',w.word+' '))});
+       else line.textContent=row.text;
+      }else line.textContent='♪';
+     }
+     if(index>=0&&meta.rows[index].words?.length){
+      [...line.children].forEach((el,i)=>{const w=meta.rows[index].words[i];el.classList.toggle('current',t>=w.start&&t<w.end)});
+     }
+     if(!audio.paused)frame=requestAnimationFrame(paint);
+    };
+    audio.addEventListener('play',()=>{cancelAnimationFrame(frame);paint()});
+    audio.addEventListener('pause',()=>cancelAnimationFrame(frame));
+    audio.addEventListener('seeked',()=>{cancelAnimationFrame(frame);paint()});paint();
+   }
+   if(meta.notes)card.append(text('p',meta.notes,'lyrics'));
+  }catch(e){play.disabled=false;error(e)}};
+  card.append(play);
+  if(me&&me.role==='admin'){
+   const edit=text('button','Editar dados');edit.type='button';edit.onclick=()=>editSong(s,card);card.append(edit);
+   const remove=text('button','Retirar do servidor');remove.type='button';
+   remove.onclick=async()=>{if(!confirm('Retirar este canto do catálogo compartilhado?'))return;
+    try{await api('/api/songs/'+s.id,{method:'DELETE',headers:{'If-Match':String(s.revision)}});await refresh()}catch(e){error(e)}};
+   card.append(remove);
+  }
+  $('songs').append(card);
+ }
+ $('status').textContent=songs.length+' canto(s) no servidor.';
+}
+async function editSong(song,card){
+ try{
+  const meta=await (await api('/api/songs/'+song.id)).json(),form=document.createElement('form');form.className='song-edit';
+  function field(labelText,value,id){const label=document.createElement('label'),input=document.createElement('input');label.textContent=labelText;input.id=id;input.value=value||'';input.maxLength=120;input.required=true;label.append(input);form.append(label);return input}
+  const title=field('Nome do canto',meta.title,'editTitle'),singer=field('Quem cantou',meta.singer,'editSinger');
+  const catLabel=document.createElement('label');catLabel.textContent='Categoria';const category=document.createElement('select');
+  for(const c of ['Exu','Pombagira','Preto Velho','Ritos','Orixá','Vodum','Outros']){const o=document.createElement('option');o.value=c;o.textContent=c;category.append(o)}category.value=meta.category;catLabel.append(category);form.append(catLabel);
+  const oldRows=Array.isArray(meta.rows)?meta.rows:[],lyricsLabel=document.createElement('label');lyricsLabel.textContent='Transcrição do canto';
+  const lyrics=document.createElement('textarea');lyrics.value=oldRows.map(r=>r.text||'').join('\n');lyrics.rows=Math.min(14,Math.max(5,oldRows.length));lyrics.maxLength=30000;
+  const lyricsHelp=text('small',oldRows.length?'Edite um verso por linha. Quando houver marcação por palavra, o karaokê acompanha o áudio.':'Este áudio ainda não tem versos transcritos.','muted');
+  lyricsLabel.append(lyrics,lyricsHelp);form.append(lyricsLabel);if(!oldRows.length)lyrics.disabled=true;
+  const noteLabel=document.createElement('label');noteLabel.textContent='Texto complementar';const notes=document.createElement('textarea');notes.value=meta.notes||'';notes.maxLength=30000;notes.rows=5;noteLabel.append(notes);form.append(noteLabel);
+  const save=text('button','Salvar alterações'),cancel=text('button','Cancelar'),transcribe=text('button','Transcrever áudio com a IA principal');save.type='submit';cancel.type='button';cancel.onclick=()=>form.remove();transcribe.type='button';transcribe.onclick=async()=>{if(!confirm('Substituir a transcrição atual pelo resultado da IA principal? O texto poderá ser revisado depois.'))return;transcribe.disabled=true;transcribe.textContent='Enviando áudio para transcrição…';try{await api('/api/songs/'+song.id+'/transcribe',{method:'POST',headers:{'If-Match':String(song.revision)}});await refresh()}catch(err){error(err);transcribe.disabled=false;transcribe.textContent='Transcrever áudio com a IA principal'}};form.append(save,transcribe,cancel);
+  form.onsubmit=async e=>{e.preventDefault();clear();try{let rows=oldRows;if(oldRows.length){const lines=lyrics.value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);if(lines.length!==oldRows.length)throw Error('Mantenha uma linha para cada um dos '+oldRows.length+' versos para preservar o alinhamento com o áudio.');rows=oldRows.map((r,i)=>{const value=lines[i];if(value===r.text)return r;if(r.timing==='estimated-verse')return {...r,text:value};const words=value.split(/\s+/),step=(r.end-r.start)/words.length;return {...r,text:value,words:words.map((word,j)=>({word,start:r.start+j*step,end:j===words.length-1?r.end:r.start+(j+1)*step}))}})}await api('/api/songs/'+song.id,{method:'PATCH',headers:{'Content-Type':'application/json','If-Match':String(song.revision)},body:JSON.stringify({...meta,title:title.value.trim(),singer:singer.value.trim(),category:category.value,rows,notes:notes.value})});await refresh()}catch(err){error(err)}};
+  card.append(form);
+ }catch(e){error(e)}
+}
+async function loadSuggestions(){const box=$('suggestions');if(!box)return;try{const {suggestions}=await (await api('/api/admin/suggestions')).json();box.replaceChildren();if(!suggestions.length){box.append(text('p','Nenhuma sugestão pendente.','muted'));return}for(const s of suggestions){const card=text('article','','suggestion-card');card.append(text('b',s.title||'Canto'),text('p',s.body));const button=text('button','Marcar como revisada');button.type='button';button.onclick=async()=>{button.disabled=true;try{await api('/api/admin/suggestions/'+s.id,{method:'PATCH'});await loadSuggestions()}catch(e){error(e);button.disabled=false}};card.append(button);box.append(card)}}catch(e){box.replaceChildren(text('p',e.message,'muted'))}}function showKeyStatus(s){$('keyStatus').textContent=s.provider+' · Qwen '+(s.qwen.configured?'configurado ('+s.qwen.hint+')':'não configurado')+' · Gemini 1 '+(s.primary.configured?'configurada':'não configurada')+' · Gemini 2 '+(s.fallback.configured?'configurada':'não configurada')+' · DeepSeek '+(s.deepseekFallback.configured?'configurado':'não configurado')+' · Workspace '+(s.qwenWorkspace||'não informado')+' · '+s.qwenRegion}
+async function loadGeminiKeys(){try{const s=await (await api('/api/admin/transcription-keys')).json();showKeyStatus(s);$('qwenWorkspace').value=s.qwenWorkspace||'';$('qwenRegion').value=s.qwenRegion||'singapore'}catch(e){$('keyStatus').textContent=e.message}}
+async function saveGeminiKeys(data){try{$('keyStatus').textContent='Salvando no servidor…';const response=await api('/api/admin/transcription-keys',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const s=await response.json();if(!response.ok)throw Error(s.error||'Não foi possível salvar.');showKeyStatus(s);$('qwenKey').value='';$('geminiPrimary').value='';$('geminiFallback').value='';$('deepseekFallback').value=''}catch(e){$('keyStatus').textContent=e.message}}async function enterAccount(path,data){clear();try{
+ const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),cache:'no-store'});
+ const result=await response.json();if(!response.ok)throw Error(result.error||'Não foi possível entrar.');token=result.token;
+ me=await (await api('/api/me')).json();$('login').hidden=true;$('workspace').hidden=false;
+ $('hello').textContent='Olá, '+me.name;$('admin').hidden=me.role!=='admin';await refresh();if(me.role==='admin'){loadGeminiKeys();loadSuggestions();}
+ }catch(e){token='';error(e)}}
+$('loginForm').onsubmit=e=>{e.preventDefault();enterAccount('/api/login',{login:$('loginName').value,password:$('loginPassword').value})};
+$('registerForm').onsubmit=e=>{e.preventDefault();enterAccount('/api/register',{name:$('registerName').value,login:$('registerLogin').value,password:$('registerPassword').value})};
+$('logout').onclick=()=>{token='';me=null;release();$('workspace').hidden=true;$('login').hidden=false;$('songs').replaceChildren();clear()};
+$('keyForm').onsubmit=e=>{e.preventDefault();saveGeminiKeys({qwenKey:$('qwenKey').value.trim(),qwenWorkspace:$('qwenWorkspace').value.trim(),qwenRegion:$('qwenRegion').value,primaryKey:$('geminiPrimary').value.trim(),fallbackKey:$('geminiFallback').value.trim(),deepseekKey:$('deepseekFallback').value.trim()})};
+$('clearGemini').onclick=()=>{if(confirm('Remover todas as chaves de transcrição do servidor?'))saveGeminiKeys({clear:true})};
+
+loadAppDownload();
+$('refresh').onclick=()=>refresh().catch(error);
+$('uploadForm').onsubmit=async e=>{e.preventDefault();clear();const file=$('file').files[0];if(!file)return;
+ if(file.size>64*1024*1024){error(Error('Áudio acima de 64 MiB.'));return}
+ const rows=[]; // Plain text is kept for reading without inventing timestamps.
+ const meta={title:$('title').value,singer:$('singer').value,category:$('category').value,rows,
+ notes:$('lyrics').value.slice(0,30000)};
+ const bytes=new TextEncoder().encode(JSON.stringify(meta)),prefix=new Uint8Array(4);new DataView(prefix.buffer).setUint32(0,bytes.length);
+ const id=crypto.randomUUID().replaceAll('-','');
+ try{$('status').textContent='Enviando e preparando o áudio…';
+ await api('/api/songs/'+id,{method:'PUT',headers:{'Content-Type':'application/octet-stream','If-None-Match':'*'},body:new Blob([prefix,bytes,file])});
+ $('uploadForm').reset();await refresh();
+ }catch(e){error(e)}};

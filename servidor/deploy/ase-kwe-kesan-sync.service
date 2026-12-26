@@ -1,0 +1,22 @@
+[Unit]
+Description=Asé Kwe Kesan - catálogo compartilhado
+After=network.target
+
+[Service]
+Type=simple
+User=ase-kwe-kesan
+Group=ase-kwe-kesan
+WorkingDirectory=/opt/ase-kwe-kesan-sync
+EnvironmentFile=/etc/ase-kwe-kesan-sync.env
+ExecStart=/usr/bin/python3 /opt/ase-kwe-kesan-sync/server.py --data /var/lib/ase-kwe-kesan-sync --host 127.0.0.1 --port 8791
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/ase-kwe-kesan-sync
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

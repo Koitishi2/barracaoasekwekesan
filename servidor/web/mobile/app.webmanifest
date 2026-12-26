@@ -1,0 +1,18 @@
+{
+  "id": "/mobile/",
+  "name": "Asé Kwe Kesan",
+  "short_name": "Asé Kwe Kesan",
+  "description": "Cantos, toques, gravações e acervo do barracão Asé Kwe Kesan.",
+  "lang": "pt-BR",
+  "start_url": "/mobile/",
+  "scope": "/mobile/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait",
+  "background_color": "#071a12",
+  "theme_color": "#071a12",
+  "icons": [
+    { "src": "/mobile/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/mobile/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Asé Kwe Kesan</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<section id="intro" class="intro" aria-label="Abertura Asé Kwe Kesan">
+  <video id="introVideo" src="abertura.mp4" autoplay muted playsinline preload="auto" aria-label="Cobras animadas e apresentação do barracão"></video>
+  <button id="skipIntro" class="skip-intro" type="button">Pular abertura ›</button>
+  <button id="playIntro" class="skip-intro replay-intro" type="button" hidden>Reproduzir abertura</button>
+</section>
+<header class="brand" aria-label="Asé Kwe Kesan">
+ <img class="brand-art" src="painel-verde.webp" alt="">
+ <div class="brand-copy"><div class="brand-kicker">BARRACÃO</div><strong>Asé Kwe Kesan</strong><span>Cantos · Toques · Gravações</span><div class="account-indicator" id="accountIndicator" hidden><span id="accountLabel"></span><button id="accountLogout" type="button">Sair</button></div></div>
+</header>
+<main id="main"></main>
+<nav id="nav" aria-label="Navegação principal"></nav>
+<audio id="audio" preload="metadata"></audio>
+<script src="intro.js"></script>
+<script src="references.js"></script>
+<script src="knowledge.js"></script>
+<script src="timeline.js"></script>
+<script src="alignment.js"></script>
+<script src="app.js"></script>
+<script src="toques-ui.js"></script>
+<script src="recordings.js"></script>
+<script src="enhancements.js"></script>
+</body>
+</html>

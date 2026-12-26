@@ -1,0 +1,16 @@
+# Copie para um subdomínio EXCLUSIVO do barracão após configurar DNS e TLS.
+# Substitua o domínio e os caminhos dos certificados pelos reais.
+server {
+    listen 443 ssl;
+    server_name cantos.exemplo.com;
+    ssl_certificate /etc/letsencrypt/live/cantos.exemplo.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/cantos.exemplo.com/privkey.pem;
+    client_max_body_size 67m;
+    location / {
+        proxy_pass http://127.0.0.1:8791;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_read_timeout 240s;
+        proxy_send_timeout 240s;
+    }
+}

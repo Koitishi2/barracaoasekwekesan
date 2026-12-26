@@ -1,0 +1,889 @@
+#!/usr/bin/env python3
+"""Private Asé Kwe Kesan catalog. Run behind an HTTPS reverse proxy."""
+import argparse, base64, hashlib, hmac, json, math, os, re, secrets, shutil, sqlite3
+import struct, subprocess, tempfile, threading, time, uuid, wave
+from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlsplit
+from urllib.request import Request, urlopen
+from urllib.error import HTTPError, URLError
+
+MAX_AUDIO = 64 * 1024 * 1024
+MAX_META = 2 * 1024 * 1024
+CATEGORIES = {"Exu", "Pombagira", "Preto Velho", "Ritos", "Orixá", "Vodum", "Outros"}
+ID = re.compile(r"^[a-f0-9]{32}$")
+WEB = Path(__file__).parent / "web"
+UPLOADS = threading.BoundedSemaphore(3)
+TRANSCRIPTIONS = threading.BoundedSemaphore(2)
+TRANSCRIBE_LOCK = threading.Lock()
+TRANSCRIBE_REQUESTS = {}
+AUTH_ATTEMPTS = {}
+AUTH_LOCK = threading.Lock()
+SUGGESTION_ATTEMPTS = {}
+SUGGESTION_LOCK = threading.Lock()
+
+
+def digest(token):
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+@contextmanager
+def connect(root):
+    db = sqlite3.connect(root / "catalog.sqlite", timeout=20)
+    db.row_factory = sqlite3.Row
+    db.execute("PRAGMA foreign_keys=ON")
+    try:
+        yield db
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.close()
+
+
+def lyrics_text(rows):
+    return "\n".join(str(row.get("text", "")).strip() for row in rows
+                     if isinstance(row, dict) and str(row.get("text", "")).strip())
+
+
+def initialize(root):
+    root.mkdir(parents=True, exist_ok=True)
+    (root / "audio").mkdir(exist_ok=True)
+    (root / "tmp").mkdir(exist_ok=True)
+    with connect(root) as db:
+        db.executescript("""
+        PRAGMA journal_mode=WAL;
+        CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY, name TEXT NOT NULL,
+          token_hash TEXT NOT NULL UNIQUE, role TEXT NOT NULL, active INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS songs(id TEXT PRIMARY KEY, metadata TEXT NOT NULL,
+          sha256 TEXT NOT NULL, revision INTEGER NOT NULL, updated INTEGER NOT NULL,
+          owner TEXT NOT NULL REFERENCES users(id), active INTEGER NOT NULL DEFAULT 1);
+        CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL REFERENCES users(id), expires INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS service_settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS song_suggestions(id TEXT PRIMARY KEY, song_id TEXT NOT NULL, body TEXT NOT NULL, created REAL NOT NULL, status TEXT NOT NULL DEFAULT 'pending');
+        """)
+        columns={row[1] for row in db.execute("PRAGMA table_info(users)")}
+        if "login" not in columns: db.execute("ALTER TABLE users ADD COLUMN login TEXT")
+        if "password_salt" not in columns: db.execute("ALTER TABLE users ADD COLUMN password_salt TEXT")
+        if "password_hash" not in columns: db.execute("ALTER TABLE users ADD COLUMN password_hash TEXT")
+        db.execute("CREATE UNIQUE INDEX IF NOT EXISTS users_login_unique ON users(login) WHERE login IS NOT NULL")
+        db.execute("DELETE FROM service_settings WHERE key='openai_transcription'")
+        # Backfill full lyrics from the already stored, timed verses.
+        for row in db.execute("SELECT id, metadata FROM songs").fetchall():
+            meta = json.loads(row["metadata"])
+            text = lyrics_text(meta.get("rows", []))
+            if text and meta.get("text") != text:
+                meta["text"] = text
+                db.execute("UPDATE songs SET metadata=?, revision=revision+1, updated=? WHERE id=?",
+                           (json.dumps(meta, ensure_ascii=False), int(time.time()), row["id"]))
+
+
+
+def bootstrap(root, token, admin_login="", admin_password=""):
+    if len(token) < 32:
+        raise ValueError("ASE_ADMIN_TOKEN precisa ter pelo menos 32 caracteres aleatórios.")
+    with connect(root) as db:
+        row = db.execute("SELECT id FROM users WHERE id='admin'").fetchone()
+        if row:
+            db.execute("UPDATE users SET token_hash=?,active=1 WHERE id='admin'", (digest(token),))
+        else:
+            db.execute("INSERT INTO users(id,name,token_hash,role,active) VALUES ('admin','Administrador',?,'admin',1)", (digest(token),))
+        if admin_login and admin_password:
+            if not re.fullmatch(r"[a-z0-9._-]{3,32}",admin_login) or len(admin_password)<16:
+                raise ValueError("Credencial administrativa inválida.")
+            salt=secrets.token_bytes(16);password_hash=hashlib.pbkdf2_hmac("sha256",admin_password.encode(),salt,210000).hex()
+            db.execute("UPDATE users SET login=?,password_salt=?,password_hash=? WHERE id='admin'",(admin_login,salt.hex(),password_hash))
+
+
+def validate_meta(data):
+    if not isinstance(data, dict):
+        raise ValueError("Metadados inválidos.")
+    title, singer, category = (str(data.get(k, "")).strip() for k in ("title", "singer", "category"))
+    if not 1 <= len(title) <= 120 or not 1 <= len(singer) <= 120 or category not in CATEGORIES:
+        raise ValueError("Informe nome, cantor e categoria válidos.")
+    rows = data.get("rows", [])
+    if not isinstance(rows, list) or len(rows) > 10000:
+        raise ValueError("Versos inválidos.")
+    notes = data.get("notes", "")
+    if not isinstance(notes, str) or len(notes) > 30000:
+        raise ValueError("Texto complementar inválido.")
+    return {"title": title, "singer": singer, "category": category, "rows": rows, "text": lyrics_text(rows), "notes": notes}
+
+
+def transcription_keys(root):
+    with connect(root) as db:
+        rows={row['key']:row['value'] for row in db.execute("SELECT key,value FROM service_settings WHERE key IN ('qwen_key','qwen_workspace','qwen_region','gemini_primary','gemini_fallback','deepseek_fallback')")}
+    return {
+        "qwen_key": rows.get('qwen_key','') or os.environ.get('QWEN_API_KEY','').strip(),
+        "qwen_workspace": rows.get('qwen_workspace','') or os.environ.get('QWEN_WORKSPACE_ID','').strip(),
+        "qwen_region": rows.get('qwen_region','') or os.environ.get('QWEN_REGION','singapore').strip().lower(),
+        "gemini_primary": rows.get('gemini_primary','') or os.environ.get('GEMINI_API_KEY','').strip(),
+        "gemini_fallback": rows.get('gemini_fallback','') or os.environ.get('GEMINI_API_KEY_FALLBACK','').strip(),
+        "deepseek_fallback": rows.get('deepseek_fallback','') or os.environ.get('DEEPSEEK_API_KEY','').strip(),
+    }
+
+
+def save_transcription_keys(root, data):
+    if not isinstance(data,dict): raise ValueError("Configuração inválida.")
+    if data.get('clear') is True:
+        with connect(root) as db: db.execute("DELETE FROM service_settings WHERE key IN ('qwen_key','qwen_workspace','qwen_region','gemini_primary','gemini_fallback','deepseek_fallback')")
+        return
+    qwen_region=str(data.get('qwenRegion','singapore')).strip().lower()
+    if qwen_region not in ('singapore','beijing'): raise ValueError("Escolha uma região Qwen válida.")
+    qwen_workspace=data.get('qwenWorkspace','')
+    if not isinstance(qwen_workspace,str): raise ValueError("Confira o ID do espaço de trabalho Qwen.")
+    qwen_workspace=qwen_workspace.strip()
+    if qwen_workspace and not re.fullmatch(r"[a-zA-Z0-9-]{3,100}",qwen_workspace): raise ValueError("Confira o ID do espaço de trabalho Qwen.")
+    values=[]
+    for field in ('qwenKey','primaryKey','fallbackKey','deepseekKey'):
+        value=data.get(field,'')
+        if not isinstance(value,str): raise ValueError("Confira as chaves de transcrição informadas.")
+        value=value.strip()
+        if value and (len(value)<20 or len(value)>512 or any(c.isspace() for c in value)):
+            raise ValueError("Confira a chave informada. Ela parece inválida.")
+        values.append(value)
+    with connect(root) as db:
+        for field,value in zip(('qwen_key','gemini_primary','gemini_fallback','deepseek_fallback'),values):
+            if value:
+                db.execute("INSERT INTO service_settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(field,value))
+        if qwen_workspace:
+            db.execute("INSERT INTO service_settings(key,value) VALUES('qwen_workspace',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(qwen_workspace,))
+        db.execute("INSERT INTO service_settings(key,value) VALUES('qwen_region',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(qwen_region,))
+
+
+def key_status(value):
+    return {"configured":bool(value),"hint":("••••"+value[-4:] if value else "")}
+
+
+def transcription_status(root):
+    keys=transcription_keys(root)
+    return {"provider":"Qwen principal, Gemini e DeepSeek de reserva",
+        "model":"qwen-audio-3.1-asr-flash → gemini-transcribe-1 → DeepSeek ASR",
+        "timing":"por palavra quando disponível; por verso nas reservas sem timestamps",
+        "qwen":key_status(keys['qwen_key']),"qwenWorkspace":keys['qwen_workspace'],"qwenRegion":keys['qwen_region'],
+        "primary":key_status(keys['gemini_primary']),"fallback":key_status(keys['gemini_fallback']),
+        "deepseekFallback":key_status(keys['deepseek_fallback'])}
+
+
+def _gemini_json(request, timeout=100):
+    with urlopen(request,timeout=timeout) as response:
+        return json.loads(response.read()),response.headers
+
+
+def _gemini_upload(key, audio):
+    mime='audio/wav'
+    metadata=json.dumps({"file":{"display_name":"ase-kwe-kesan-transcription.wav"}}).encode()
+    start=Request("https://generativelanguage.googleapis.com/upload/v1beta/files",data=metadata,headers={
+        "x-goog-api-key":key,"X-Goog-Upload-Protocol":"resumable","X-Goog-Upload-Command":"start",
+        "X-Goog-Upload-Header-Content-Length":str(len(audio)),"X-Goog-Upload-Header-Content-Type":mime,
+        "Content-Type":"application/json"},method="POST")
+    with urlopen(start,timeout=30) as response:
+        headers=response.headers
+    upload_url=headers.get('x-goog-upload-url')
+    if not upload_url: raise RuntimeError("Gemini não forneceu endereço para o áudio.")
+    finish=Request(upload_url,data=audio,headers={"Content-Length":str(len(audio)),"X-Goog-Upload-Offset":"0",
+        "X-Goog-Upload-Command":"upload, finalize","Content-Type":mime},method="POST")
+    result,_=_gemini_json(finish,60)
+    file=result.get('file',result)
+    if not file.get('uri'): raise RuntimeError("Gemini não confirmou o recebimento do áudio.")
+    return file.get('name',''),file['uri'],file.get('mimeType',mime)
+
+
+def _gemini_delete_file(key,name):
+    if not name: return
+    try:
+        req=Request("https://generativelanguage.googleapis.com/v1beta/"+name,headers={"x-goog-api-key":key},method="DELETE")
+        with urlopen(req,timeout=15): pass
+    except Exception: pass
+
+
+def _gemini_one(key,audio):
+    name,uri,mime=_gemini_upload(key,audio)
+    try:
+        payload={"model":"gemini-transcribe-1","input":[{"type":"audio","uri":uri,"mime_type":mime}],
+            "generation_config":{"transcription_config":{"language_codes":["pt-BR"],
+                "custom_vocabulary":["Asé Kwe San","Exu","Tranca-Ruas","Maria Mulambo","Tata Caveira","Zé Pilintra","Pombagira","Ogã","atabaque","Jurema"],
+                "mode":{"type":"verbatim","timestamp_granularities":["word"]}}}}
+        req=Request("https://generativelanguage.googleapis.com/v1beta/interactions",data=json.dumps(payload,ensure_ascii=False).encode(),
+            headers={"x-goog-api-key":key,"Content-Type":"application/json"},method="POST")
+        result,_=_gemini_json(req,150)
+        steps=result.get('steps',[]) or []
+        transcript=str(result.get('output_text') or '').strip()
+        if not transcript:
+            transcript="\n".join(str(content.get('text','')) for step in steps for content in (step.get('content',[]) or []) if content.get('text')).strip()
+        timed=[]
+        for step in steps:
+            for content in step.get('content',[]) or []:
+                for ann in content.get('annotations',[]) or []:
+                    if ann.get('type')!='word_info' or not ann.get('text'): continue
+                    try:
+                        start=float(str(ann.get('start_offset','0s')).removesuffix('s'))
+                        end=float(str(ann.get('end_offset','0s')).removesuffix('s'))
+                    except (ValueError,TypeError): continue
+                    timed.append({"word":str(ann['text']),"start":max(0,start),"end":max(start,end)})
+        if not transcript: raise RuntimeError("Gemini não retornou texto de transcrição.")
+        return transcription_verses(transcript,0,timed),transcript
+    finally:
+        _gemini_delete_file(key,name)
+
+
+def _qwen_one(key,workspace,region,audio,duration):
+    if duration>300: raise RuntimeError("Qwen aceita gravações de até 5 minutos. O áudio seguirá para as reservas configuradas.")
+    if region not in ('singapore','beijing'): raise RuntimeError("Região Qwen inválida. Escolha Singapura ou Pequim no painel.")
+    encoded=base64.b64encode(audio).decode('ascii')
+    data_uri="data:audio/wav;base64,"+encoded
+    if len(data_uri)>10*1024*1024: raise RuntimeError("Qwen aceita até 10 MB de áudio codificado. O áudio seguirá para as reservas configuradas.")
+    host_region='ap-southeast-1' if region=='singapore' else 'cn-beijing'
+    endpoint=f"https://{workspace}.{host_region}.maas.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation"
+    payload={"model":"qwen-audio-3.1-asr-flash","input":{"messages":[
+        {"role":"user","content":[{"type":"input_text","text":"Transcreva literalmente em português brasileiro. Preserve repetições e palavras cantadas. Não complete trechos incertos. Vocabulário de referência: Exu, Tranca-Ruas, Maria Mulambo, Tata Caveira, Zé Pilintra, Pombagira, Ogã, atabaque, Jurema, Asé Kwe San."}]},
+        {"role":"user","content":[{"type":"input_audio","input_audio":{"data":data_uri}}]}
+    ]},"parameters":{"format":"wav","sample_rate":"16000","language_hints":["pt"]}}
+    req=Request(endpoint,data=json.dumps(payload,ensure_ascii=False).encode(),headers={
+        "Authorization":"Bearer "+key,"Content-Type":"application/json","X-DashScope-SSE":"disable"},method="POST")
+    with urlopen(req,timeout=180) as response: result=json.loads(response.read())
+    output=result.get('output',{}) or {}
+    transcript=str(output.get('text','')).strip()
+    sentences=output.get('sentences') or ([output['sentence']] if isinstance(output.get('sentence'),dict) else [])
+    if not transcript:
+        transcript=" ".join(str(sentence.get('text','')).strip() for sentence in sentences if sentence.get('text')).strip()
+    timed=[]
+    for sentence in sentences:
+        for word in sentence.get('words',[]) or []:
+            text=str(word.get('text','')).strip()
+            punctuation=str(word.get('punctuation',''))
+            try:
+                start=float(word.get('begin_time',0))/1000
+                end=float(word.get('end_time',0))/1000
+            except (ValueError,TypeError): continue
+            if text: timed.append({"word":text+punctuation,"start":max(0,start),"end":max(start,end)})
+    if not transcript: raise RuntimeError("Qwen não retornou texto de transcrição.")
+    return transcription_verses(transcript,duration,timed),transcript
+
+
+def transcribe_audio(root,audio,duration):
+    if len(audio)>100*1024*1024: raise RuntimeError("O áudio excede o limite de 100 MiB do serviço de transcrição.")
+    keys=transcription_keys(root)
+    if not any((keys['qwen_key'],keys['gemini_primary'],keys['gemini_fallback'],keys['deepseek_fallback'])):
+        raise RuntimeError("Configure uma chave Qwen, Gemini ou DeepSeek no painel administrativo.")
+    errors=[]
+    providers=[]
+    if keys['qwen_key']:
+        if not keys['qwen_workspace']:
+            errors.append('response')
+        else:
+            providers.append(("qwen-audio-3.1-asr-flash",lambda:_qwen_one(keys['qwen_key'],keys['qwen_workspace'],keys['qwen_region'],audio,duration)))
+    gemini_keys=[key for index,key in enumerate((keys['gemini_primary'],keys['gemini_fallback'])) if key and key not in (keys['gemini_primary'],keys['gemini_fallback'])[:index]]
+    for key in gemini_keys:
+        providers.append(("gemini-transcribe-1",lambda key=key:_gemini_one(key,audio)))
+    if keys['deepseek_fallback']:
+        providers.append(("deepseek-asr",lambda:_deepseek_one(keys['deepseek_fallback'],audio,duration)))
+    for engine,attempt in providers:
+        try:
+            if engine=="deepseek-asr":
+                transcript=attempt();rows=transcription_verses(transcript,duration)
+            else:
+                rows,transcript=attempt()
+            return rows,transcript,engine
+        except HTTPError as e:
+            errors.append(e.code)
+        except (URLError,TimeoutError):
+            errors.append('network')
+        except (ValueError,RuntimeError):
+            errors.append('response')
+    if 'network' in errors: raise RuntimeError("Os serviços de transcrição estão indisponíveis. Tente novamente.")
+    if 401 in errors or 403 in errors: raise RuntimeError("Uma chave de transcrição foi recusada ou está em outra região. Confira as chaves e a região no painel.")
+    if 429 in errors: raise RuntimeError("Os serviços de transcrição atingiram um limite de uso. Confira as contas e tente novamente.")
+    raise RuntimeError("Qwen, Gemini e DeepSeek não conseguiram transcrever o áudio. Confira as chaves, região, duração e formato no painel.")
+
+
+def _deepseek_one(key,audio,duration):
+    if duration>120: raise RuntimeError("DeepSeek aceita áudios de até 120 segundos. O Gemini não respondeu e o áudio é longo demais para o fallback.")
+    if len(audio)>8*1024*1024: raise RuntimeError("DeepSeek aceita arquivos de até 8 MiB. O Gemini não respondeu e o arquivo excede o limite do fallback.")
+    boundary="----asekwesan"+secrets.token_hex(16)
+    body=(f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"canto.wav\"\r\n"
+          f"Content-Type: audio/wav\r\n\r\n").encode()+audio+f"\r\n--{boundary}--\r\n".encode()
+    req=Request("https://api.deepseek.com/v1/tools/asr",data=body,headers={
+        "Authorization":"Bearer "+key,"Content-Type":"multipart/form-data; boundary="+boundary},method="POST")
+    with urlopen(req,timeout=180) as response:
+        data=json.loads(response.read())
+    transcript=str(data.get("text","")).strip()
+    if not transcript: raise RuntimeError("DeepSeek não retornou texto de transcrição.")
+    return transcript
+
+
+def transcription_verses(transcript,duration,timed_words=None):
+    lines=[line.strip(" \t-•") for line in str(transcript).replace("\r","\n").split("\n") if line.strip(" \t-•")]
+    if not lines: raise RuntimeError("Gemini retornou uma transcrição vazia.")
+    if len(lines)==1:
+        phrases=[part.strip() for part in re.split(r"(?<=[.!?;])\s+",lines[0]) if part.strip()]
+        if len(phrases)>1: lines=phrases
+    timed_words=timed_words or []
+    counts=[max(1,len(re.findall(r"\S+",line))) for line in lines]
+    if len(timed_words)>=sum(counts):
+        rows=[];cursor=0
+        for line,count in zip(lines,counts):
+            group=timed_words[cursor:cursor+count];cursor+=count
+            rows.append({"start":group[0]['start'],"end":group[-1]['end'],"text":line,"words":group,"timing":"word"})
+        return rows
+    total=sum(counts);cursor=0.0;rows=[]
+    for index,(line,count) in enumerate(zip(lines,counts)):
+        end=float(duration) if index==len(lines)-1 else cursor+float(duration)*count/total
+        rows.append({"start":cursor,"end":end,"text":line,"words":[],"timing":"estimated-verse"})
+        cursor=end
+    return rows
+
+def allow_transcription(address):
+    now=time.time()
+    with TRANSCRIBE_LOCK:
+        recent=[x for x in TRANSCRIBE_REQUESTS.get(address,[]) if now-x<3600]
+        if len(recent)>=12: TRANSCRIBE_REQUESTS[address]=recent;return False
+        recent.append(now);TRANSCRIBE_REQUESTS[address]=recent
+        if len(TRANSCRIBE_REQUESTS)>4096:
+            for key,values in list(TRANSCRIBE_REQUESTS.items()):
+                if not values or now-values[-1]>3600: TRANSCRIBE_REQUESTS.pop(key,None)
+    return True
+
+
+def wav_duration(path):
+    try:
+        with wave.open(str(path), "rb") as f:
+            if f.getnchannels() != 1 or f.getsampwidth() != 2 or f.getframerate() != 16000 or f.getcomptype() != "NONE":
+                return None
+            return f.getnframes() / f.getframerate()
+    except (wave.Error, EOFError, OSError):
+        return None
+
+
+def normalize_audio(source, target):
+    duration = wav_duration(source)
+    if duration is not None:
+        shutil.copyfile(source, target)
+    else:
+        with source.open("rb") as f:
+            magic = f.read(16)
+        if magic.startswith(b"RIFF") and magic[8:12] == b"WAVE":
+            fmt = "wav"
+        elif magic.startswith(b"OggS"):
+            fmt = "ogg"
+        elif magic.startswith(b"fLaC"):
+            fmt = "flac"
+        elif magic.startswith(b"ID3") or (len(magic) > 1 and magic[0] == 255 and magic[1] & 0xE0 == 0xE0):
+            fmt = "mp3"
+        elif magic[4:8] == b"ftyp":
+            fmt = "mov"
+        else:
+            raise ValueError("Formato de áudio não reconhecido.")
+        try:
+            subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y",
+                "-protocol_whitelist", "file,pipe", "-f", fmt, "-i", str(source), "-vn",
+                "-t", "1801", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", str(target)],
+                check=True, timeout=180, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except (OSError, subprocess.SubprocessError):
+            raise ValueError("Áudio inválido. Envie WAV mono 16 kHz ou instale ffmpeg no servidor.")
+        duration = wav_duration(target)
+    if duration is None or not 0 < duration <= 1800 or target.stat().st_size > MAX_AUDIO:
+        raise ValueError("O áudio deve ter até 30 minutos e 64 MiB.")
+    return duration
+
+
+def make_stream(wav, target):
+    """Create a compact AAC copy for mobile playback."""
+    try:
+        subprocess.run(["ffmpeg","-nostdin","-v","error","-y","-i",str(wav),
+                        "-vn","-ac","1","-ar","16000","-c:a","aac","-b:a","64k",
+                        "-movflags","+faststart",str(target)], check=True, timeout=180,
+                       stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        raise ValueError("Não foi possível compactar o áudio. Verifique o ffmpeg.")
+    with target.open("rb") as f:
+        sha=hashlib.file_digest(f,"sha256").hexdigest()
+    return sha, target.stat().st_size
+
+
+def validate_rows(rows, duration):
+    last = 0
+    for row in rows:
+        if not isinstance(row, dict):
+            raise ValueError("Verso inválido.")
+        start, end = row.get("start"), row.get("end")
+        if not isinstance(start, (int, float)) or not isinstance(end, (int, float)) or not math.isfinite(start) or not math.isfinite(end):
+            raise ValueError("Tempo inválido.")
+        if start < last - .001 or end <= start or end > duration + .1:
+            raise ValueError("Tempos dos versos fora do áudio.")
+        if not isinstance(row.get("text"), str) or len(row["text"]) > 3000:
+            raise ValueError("Texto inválido.")
+        words = row.get("words", [])
+        if not isinstance(words, list) or len(words) > 1000:
+            raise ValueError("Palavras inválidas.")
+        for w in words:
+            if not isinstance(w, dict) or not isinstance(w.get("word"), str):
+                raise ValueError("Palavra inválida.")
+            a, b = w.get("start"), w.get("end")
+            if not isinstance(a, (int, float)) or not isinstance(b, (int, float)) or not math.isfinite(a) or not math.isfinite(b) or a < start-.1 or b > end+.1 or b < a:
+                raise ValueError("Tempo de palavra inválido.")
+        last = end
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+    def __init__(self, address, root):
+        self.root = root
+        super().__init__(address, Handler)
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "AseSync/1"
+    def setup(self):
+        super().setup()
+        self.connection.settimeout(30)
+
+    def log_message(self, fmt, *args):
+        # Never log authorization headers or request bodies.
+        super().log_message(fmt, *args)
+
+    def reply(self, code, data=None, headers=None):
+        body = b"" if data is None else json.dumps(data, ensure_ascii=False, allow_nan=False).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        for k, v in (headers or {}).items():
+            self.send_header(k, str(v))
+        self.end_headers()
+        if body:
+            self.wfile.write(body)
+
+    def user(self):
+        auth = self.headers.get("Authorization", "")
+        if not auth.startswith("Bearer ") or len(auth) > 512:
+            return None
+        token_hash = digest(auth[7:])
+        with connect(self.server.root) as db:
+            row=db.execute("SELECT u.id,u.name,u.role FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires>? AND u.active=1",(token_hash,int(time.time()))).fetchone()
+            return row or db.execute("SELECT id,name,role FROM users WHERE token_hash=? AND active=1", (token_hash,)).fetchone()
+
+    def require(self, admin=False):
+        user = self.user()
+        if user is None:
+            self.reply(401, {"error": "Token inválido ou ausente."})
+            return None
+        if admin and user["role"] != "admin":
+            self.reply(403, {"error": "Acesso administrativo necessário."})
+            return None
+        return user
+
+    def read_exact(self, n):
+        data = self.rfile.read(n)
+        if len(data) != n:
+            raise ValueError("Envio interrompido.")
+        return data
+
+    def length(self, maximum):
+        try:
+            n = int(self.headers.get("Content-Length", "-1"))
+        except ValueError:
+            n = -1
+        if n < 0 or n > maximum:
+            raise ValueError("Tamanho de envio inválido.")
+        return n
+
+    def do_GET(self):
+        path = urlsplit(self.path).path
+        if path == "/updates/latest.json" or re.fullmatch(r"/updates/ase-kwe-kesan-[0-9.]+\.apk", path):
+            filename=path.rsplit("/",1)[-1];file=Path(__file__).parent/"updates"/filename
+            if not file.is_file():return self.reply(404,{"error":"Atualização não encontrada."})
+            start=0;end=file.stat().st_size-1;partial=False
+            range_header=self.headers.get("Range","")
+            if range_header:
+                match=re.fullmatch(r"bytes=(\d+)-(\d*)",range_header.strip())
+                if not match:return self.reply(416,headers={"Content-Range":f"bytes */{file.stat().st_size}"})
+                start=int(match.group(1));end=min(int(match.group(2)) if match.group(2) else end,end)
+                if start> end or start>=file.stat().st_size:return self.reply(416,headers={"Content-Range":f"bytes */{file.stat().st_size}"})
+                partial=True
+            self.send_response(206 if partial else 200)
+            self.send_header("Content-Type","application/json; charset=utf-8" if filename.endswith(".json") else "application/vnd.android.package-archive")
+            self.send_header("Content-Length",str(end-start+1));self.send_header("Accept-Ranges","bytes")
+            if partial:self.send_header("Content-Range",f"bytes {start}-{end}/{file.stat().st_size}")
+            self.send_header("Cache-Control","no-store");self.send_header("X-Content-Type-Options","nosniff");self.end_headers()
+            with file.open("rb") as stream:
+                stream.seek(start);remaining=end-start+1
+                while remaining:
+                    chunk=stream.read(min(65536,remaining))
+                    if not chunk:break
+                    self.wfile.write(chunk);remaining-=len(chunk)
+            return
+        if path == "/mobile" or path.startswith("/mobile/"):
+            root = (WEB / "mobile").resolve()
+            relative = (path[len("/mobile/"):] or "index.html") if path.startswith("/mobile/") else "index.html"
+            file = (root / relative).resolve()
+            if not file.is_relative_to(root) or file.is_dir():
+                return self.reply(404, {"error":"Arquivo não encontrado."})
+            if not file.is_file():
+                return self.reply(404, {"error":"Arquivo não encontrado."})
+            content_types = {
+                ".html":"text/html; charset=utf-8", ".js":"text/javascript; charset=utf-8",
+                ".css":"text/css; charset=utf-8", ".json":"application/manifest+json; charset=utf-8",
+                ".webmanifest":"application/manifest+json; charset=utf-8", ".svg":"image/svg+xml",
+                ".png":"image/png", ".jpg":"image/jpeg", ".jpeg":"image/jpeg", ".webp":"image/webp",
+                ".mp4":"video/mp4", ".pdf":"application/pdf"
+            }
+            content_type = content_types.get(file.suffix.lower(), "application/octet-stream")
+            body = file.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-cache" if file.name in ("index.html", "sw.js", "app.webmanifest") else "public, max-age=3600")
+            self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'")
+            self.send_header("Permissions-Policy", "microphone=(self)")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            if file.name == "sw.js": self.send_header("Service-Worker-Allowed", "/mobile/")
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if path in ("/", "/app.js", "/style.css"):
+            file = WEB / ({"/": "index.html"}.get(path, path[1:]))
+            body = file.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", {".html":"text/html; charset=utf-8",".js":"text/javascript; charset=utf-8",".css":"text/css; charset=utf-8"}[file.suffix])
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Content-Security-Policy", "default-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        # Public catalog access is read-only. Uploads and account-specific
+        # operations remain protected by authentication in their handlers.
+        user = self.user()
+        if path == "/api/me":
+            if not user:
+                return self.reply(401, {"error":"Token inválido ou ausente."})
+            return self.reply(200, dict(user))
+        if path == "/api/admin/transcription-keys":
+            if not self.require(admin=True): return
+            return self.reply(200,transcription_status(self.server.root))
+        if path == "/api/admin/suggestions":
+            if not self.require(admin=True):return
+            with connect(self.server.root) as db:
+                rows=db.execute("SELECT q.id,q.song_id,q.body,q.created,s.metadata FROM song_suggestions q JOIN songs s ON s.id=q.song_id WHERE q.status='pending' ORDER BY q.created DESC").fetchall()
+            return self.reply(200,{"suggestions":[{"id":r["id"],"songId":r["song_id"],"body":r["body"],"created":r["created"],"title":json.loads(r["metadata"]).get("title","")} for r in rows]})
+        if path == "/api/catalog":
+            with connect(self.server.root) as db:
+                rows = db.execute("SELECT id,metadata,sha256,revision,updated,owner FROM songs WHERE active=1 ORDER BY updated DESC").fetchall()
+            entries = []
+            for r in rows:
+                meta = json.loads(r["metadata"])
+                entries.append({"id":r["id"], "title":meta["title"], "singer":meta["singer"], "category":meta["category"],
+                                "duration":meta["duration"], "sha256":r["sha256"], "revision":r["revision"], "updated":r["updated"], "owner":r["owner"]})
+            tag = '"' + digest(json.dumps(entries, sort_keys=True)) + '"'
+            if self.headers.get("If-None-Match") == tag:
+                return self.reply(304, headers={"ETag":tag})
+            return self.reply(200, {"songs":entries}, {"ETag":tag})
+        if path == "/api/users":
+            if not self.require(admin=True):
+                return
+            with connect(self.server.root) as db:
+                rows = db.execute("SELECT id,name,role,active FROM users ORDER BY name").fetchall()
+            return self.reply(200, {"users":[dict(r) for r in rows]})
+        m = re.fullmatch(r"/api/songs/([a-f0-9]{32})(/audio)?", path)
+        if m:
+            with connect(self.server.root) as db:
+                row = db.execute("SELECT * FROM songs WHERE id=? AND active=1", (m[1],)).fetchone()
+            if not row:
+                return self.reply(404, {"error":"Canto não encontrado."})
+            if not m[2]:
+                return self.reply(200, {"id":row["id"], "revision":row["revision"], "sha256":row["sha256"], **json.loads(row["metadata"])})
+            compact = urlsplit(self.path).query == "format=aac"
+            file = self.server.root / "audio" / (row["sha256"] + (".m4a" if compact else ".wav"))
+            if not file.is_file():
+                return self.reply(500, {"error":"Áudio indisponível."})
+            start=0;end=file.stat().st_size-1;partial=False
+            range_header=self.headers.get("Range","")
+            if range_header:
+                match=re.fullmatch(r"bytes=(\d+)-(\d*)",range_header.strip())
+                if not match:return self.reply(416,headers={"Content-Range":f"bytes */{file.stat().st_size}"})
+                start=int(match.group(1));end=min(int(match.group(2)) if match.group(2) else end,end)
+                if start>end or start>=file.stat().st_size:return self.reply(416,headers={"Content-Range":f"bytes */{file.stat().st_size}"})
+                partial=True
+            self.send_response(206 if partial else 200)
+            self.send_header("Content-Type", "audio/mp4" if compact else "audio/wav")
+            self.send_header("Content-Length", str(end-start+1))
+            self.send_header("Accept-Ranges","bytes")
+            if partial:self.send_header("Content-Range",f"bytes {start}-{end}/{file.stat().st_size}")
+            self.send_header("Cache-Control", "private, no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            with file.open("rb") as f:
+                f.seek(start);remaining=end-start+1
+                while remaining:
+                    chunk=f.read(min(65536,remaining))
+                    if not chunk:break
+                    self.wfile.write(chunk);remaining-=len(chunk)
+            return
+        sm=re.fullmatch(r"/api/songs/([a-f0-9]{32})/suggestions",path)
+        if sm:
+            with connect(self.server.root) as db:
+                if not db.execute("SELECT 1 FROM songs WHERE id=? AND active=1",(sm[1],)).fetchone():return self.reply(404,{"error":"Canto não encontrado."})
+                rows=db.execute("SELECT id,body,created,status FROM song_suggestions WHERE song_id=? ORDER BY created DESC",(sm[1],)).fetchall() if user and user.get("role")=="admin" else None
+            if rows is not None:return self.reply(200,{"suggestions":[dict(r) for r in rows]})
+            if self.command!="POST":return self.reply(405,{"error":"Método não permitido."})
+            data=json.loads(self.read_exact(self.length(4096)));body=str(data.get("body","")).strip()
+            if len(body)<4 or len(body)>1000:return self.reply(400,{"error":"A sugestão precisa ter entre 4 e 1000 caracteres."})
+            import uuid
+            sid=uuid.uuid4().hex
+            with connect(self.server.root) as db:db.execute("INSERT INTO song_suggestions(id,song_id,body,created) VALUES(?,?,?,?)",(sid,sm[1],body,time.time()))
+            return self.reply(201,{"id":sid,"message":"Sugestão enviada para revisão."})
+        self.reply(404, {"error":"Rota não encontrada."})
+
+    def do_POST(self):
+        path = urlsplit(self.path).path
+        suggestion=re.fullmatch(r"/api/songs/([a-f0-9]{32})/suggestions",path)
+        if suggestion:
+            address=self.client_address[0];now=int(time.time())
+            with SUGGESTION_LOCK:
+                recent=[t for t in SUGGESTION_ATTEMPTS.get(address,[]) if t>now-3600]
+                if len(recent)>=6:return self.reply(429,{"error":"Limite de sugestões atingido. Tente novamente mais tarde."})
+                SUGGESTION_ATTEMPTS[address]=recent+[now]
+            with connect(self.server.root) as db:
+                if not db.execute("SELECT 1 FROM songs WHERE id=? AND active=1",(suggestion[1],)).fetchone():return self.reply(404,{"error":"Canto não encontrado."})
+            try:
+                data=json.loads(self.read_exact(self.length(4096)));body=str(data.get("body","")).strip()
+                if len(body)<4 or len(body)>1000:return self.reply(400,{"error":"A sugestão precisa ter entre 4 e 1000 caracteres."})
+                sid=uuid.uuid4().hex
+                with connect(self.server.root) as db:db.execute("INSERT INTO song_suggestions(id,song_id,body,created) VALUES(?,?,?,?)",(sid,suggestion[1],body,time.time()))
+                return self.reply(201,{"id":sid,"message":"Sugestão enviada para revisão."})
+            except (ValueError,json.JSONDecodeError) as exc:return self.reply(400,{"error":str(exc)})
+        if path in ("/api/login","/api/register"):
+            try:
+                n=self.length(4096);data=json.loads(self.read_exact(n))
+                login=str(data.get("login","")).strip().lower();password=str(data.get("password",""));name=str(data.get("name","")).strip()
+                if not re.fullmatch(r"[a-z0-9._-]{3,32}",login): raise ValueError("Nome de usuário inválido. Use de 3 a 32 letras, números, ponto, traço ou sublinhado.")
+                if not 10<=len(password)<=200: raise ValueError("A senha deve ter de 10 a 200 caracteres.")
+                if path=="/api/register" and login==(os.environ.get("ASE_ADMIN_LOGIN") or "admin").lower():return self.reply(409,{"error":"Esse nome de usuário está reservado."})
+                address=self.client_address[0];now=int(time.time())
+                with AUTH_LOCK:
+                    recent=[t for t in AUTH_ATTEMPTS.get(address,[]) if t>now-900]
+                    if len(recent)>=8:return self.reply(429,{"error":"Muitas tentativas. Aguarde alguns minutos e tente novamente."})
+                    AUTH_ATTEMPTS[address]=recent+[now]
+                with connect(self.server.root) as db:
+                    row=db.execute("SELECT id,name,role,password_salt,password_hash FROM users WHERE login=? AND active=1",(login,)).fetchone()
+                    if path=="/api/register":
+                        if not 1<=len(name)<=100: raise ValueError("Informe seu nome, com até 100 caracteres.")
+                        if row: return self.reply(409,{"error":"Esse nome de usuário já está em uso."})
+                        uid=uuid.uuid4().hex;salt=secrets.token_bytes(16);stored=hashlib.pbkdf2_hmac("sha256",password.encode(),salt,210000).hex()
+                        db.execute("INSERT INTO users(id,name,token_hash,role,active,login,password_salt,password_hash) VALUES (?,?,?,'member',1,?,?,?)",(uid,name,digest(secrets.token_urlsafe(36)),login,salt.hex(),stored))
+                        row=db.execute("SELECT id,name,role FROM users WHERE id=?",(uid,)).fetchone()
+                    else:
+                        if not row or not row["password_salt"] or not row["password_hash"]: return self.reply(401,{"error":"Usuário ou senha incorretos."})
+                        candidate=hashlib.pbkdf2_hmac("sha256",password.encode(),bytes.fromhex(row["password_salt"]),210000).hex()
+                        if not hmac.compare_digest(candidate,row["password_hash"]): return self.reply(401,{"error":"Usuário ou senha incorretos."})
+                    token=secrets.token_urlsafe(36)
+                    db.execute("INSERT INTO sessions(token_hash,user_id,expires) VALUES (?,?,?)",(digest(token),row["id"],now+90*24*60*60))
+                with AUTH_LOCK: AUTH_ATTEMPTS.pop(address,None)
+                return self.reply(201 if path=="/api/register" else 200,{"id":row["id"],"name":row["name"],"role":row["role"],"token":token,"expiresIn":90*24*60*60})
+            except (ValueError,TypeError,json.JSONDecodeError) as e:
+                return self.reply(400,{"error":str(e)})
+        if path == "/api/transcribe":
+            peer=self.client_address[0]
+            address=(self.headers.get("X-Real-IP",peer) if peer in ("127.0.0.1","::1") else peer).split(",",1)[0].strip()[:64]
+            if not allow_transcription(address): return self.reply(429,{"error":"Limite temporário de transcrições atingido. Tente mais tarde."})
+            if not TRANSCRIPTIONS.acquire(blocking=False): return self.reply(503,{"error":"Transcrição ocupada. Tente novamente em instantes."})
+            try:
+                raw=self.read_exact(self.length(16*1024*1024))
+                with tempfile.TemporaryDirectory() as tmp:
+                    source=Path(tmp)/"input.wav";source.write_bytes(raw);duration=wav_duration(source)
+                if duration is None or duration>600: return self.reply(400,{"error":"Envie áudio WAV mono de 16 kHz com até 10 minutos."})
+                rows,transcript,engine=transcribe_audio(self.server.root,raw,duration)
+                return self.reply(200,{"engine":engine,"timing":"word" if any(r.get("words") for r in rows) else "estimated-verse","rows":rows,"text":transcript})
+            except (ValueError,RuntimeError) as e:
+                return self.reply(503,{"error":str(e)})
+            finally: TRANSCRIPTIONS.release()
+        user = self.require(admin=True)
+        if not user:
+            return
+        try:
+            if path == "/api/admin/transcription-keys":
+                data=json.loads(self.read_exact(self.length(4096)))
+                save_transcription_keys(self.server.root,data)
+                return self.reply(200,transcription_status(self.server.root))
+            song_transcribe=re.fullmatch(r"/api/songs/([a-f0-9]{32})/transcribe",path)
+            if song_transcribe:
+                song_id=song_transcribe[1]
+                if not TRANSCRIPTIONS.acquire(blocking=False):return self.reply(503,{"error":"Transcrição ocupada. Tente novamente em instantes."})
+                try:
+                    with connect(self.server.root) as db:
+                        row=db.execute("SELECT metadata,revision,sha256 FROM songs WHERE id=? AND active=1",(song_id,)).fetchone()
+                        if not row:return self.reply(404,{"error":"Canto não encontrado."})
+                        expected=row["revision"]
+                        if self.headers.get("If-Match")!=str(expected):return self.reply(409,{"error":"Canto alterado. Atualize o catálogo."})
+                        audio_path=self.server.root/"audio"/(row["sha256"]+".wav")
+                        if not audio_path.is_file():return self.reply(404,{"error":"Áudio original não encontrado."})
+                        audio_bytes=audio_path.read_bytes();meta=json.loads(row["metadata"])
+                    rows,transcript,engine=transcribe_audio(self.server.root,audio_bytes,float(meta.get("duration",0)))
+                    meta["rows"]=rows;meta["text"]=transcript;revision=expected+1
+                    with connect(self.server.root) as db:
+                        db.execute("BEGIN IMMEDIATE")
+                        current=db.execute("SELECT revision FROM songs WHERE id=? AND active=1",(song_id,)).fetchone()
+                        if not current or current["revision"]!=expected:return self.reply(409,{"error":"Canto alterado durante a transcrição. Atualize o catálogo."})
+                        db.execute("UPDATE songs SET metadata=?,revision=?,updated=? WHERE id=?",(json.dumps(meta,ensure_ascii=False,allow_nan=False),revision,int(time.time()),song_id))
+                    return self.reply(200,{"id":song_id,"revision":revision,"engine":engine,"timing":"word" if any(r.get("words") for r in rows) else "estimated-verse","rows":rows})
+                finally: TRANSCRIPTIONS.release()
+            if path == "/api/users":
+                n = self.length(4096)
+                data = json.loads(self.read_exact(n))
+                name = str(data.get("name", "")).strip()
+                role = data.get("role", "member")
+                if not 1 <= len(name) <= 100 or role not in ("member", "admin"):
+                    raise ValueError("Nome ou perfil inválido.")
+                token, uid = secrets.token_urlsafe(36), uuid.uuid4().hex
+                with connect(self.server.root) as db:
+                    db.execute("INSERT INTO users(id,name,token_hash,role,active) VALUES (?,?,?,?,1)", (uid,name,digest(token),role))
+                return self.reply(201, {"id":uid, "name":name, "role":role, "token":token})
+            return self.reply(404, {"error":"Rota não encontrada."})
+        except (ValueError, TypeError, json.JSONDecodeError) as e:
+            self.reply(400, {"error":str(e)})
+
+    def do_DELETE(self):
+        path = urlsplit(self.path).path
+        song = re.fullmatch(r"/api/songs/([a-f0-9]{32})", path)
+        if song:
+            user = self.require()
+            if not user:
+                return
+            with connect(self.server.root) as db:
+                db.execute("BEGIN IMMEDIATE")
+                row = db.execute("SELECT owner,revision FROM songs WHERE id=? AND active=1", (song[1],)).fetchone()
+                if not row:
+                    return self.reply(404, {"error":"Canto não encontrado."})
+                if user["role"] != "admin":
+                    return self.reply(403, {"error":"Somente o administrador pode remover cantos publicados."})
+                if self.headers.get("If-Match") != str(row["revision"]):
+                    return self.reply(409, {"error":"Canto alterado. Atualize o catálogo."})
+                db.execute("UPDATE songs SET active=0,revision=revision+1,updated=? WHERE id=?",
+                           (int(time.time()),song[1]))
+            return self.reply(200, {"ok":True})
+        user = self.require(admin=True)
+        if not user:
+            return
+        m = re.fullmatch(r"/api/users/([a-f0-9]{32})", path)
+        if not m:
+            return self.reply(404, {"error":"Rota não encontrada."})
+        with connect(self.server.root) as db:
+            changed = db.execute("UPDATE users SET active=0 WHERE id=? AND id!='admin' AND id!=?", (m[1],user["id"])).rowcount
+        self.reply(200 if changed else 404, {"ok":bool(changed)})
+
+    def do_PUT(self):
+        m = re.fullmatch(r"/api/songs/([a-f0-9]{32})", urlsplit(self.path).path)
+        if not m:
+            return self.reply(404, {"error":"Rota não encontrada."})
+        user = self.require()
+        if not user:
+            return
+        if not UPLOADS.acquire(blocking=False):
+            return self.reply(503, {"error":"Servidor ocupado. Tente novamente."})
+        try:
+            size = self.length(MAX_AUDIO + MAX_META + 4)
+            if size < 5:
+                raise ValueError("Envio incompleto.")
+            meta_len = struct.unpack(">I", self.read_exact(4))[0]
+            if not 0 < meta_len <= MAX_META or size <= meta_len + 4 or size-meta_len-4 > MAX_AUDIO:
+                raise ValueError("Tamanho inválido.")
+            meta = validate_meta(json.loads(self.read_exact(meta_len)))
+            with tempfile.TemporaryDirectory(dir=self.server.root / "tmp") as temp:
+                raw, wav = Path(temp)/"input", Path(temp)/"audio.wav"
+                remaining = size-meta_len-4
+                with raw.open("wb") as f:
+                    while remaining:
+                        chunk = self.read_exact(min(65536, remaining))
+                        f.write(chunk)
+                        remaining -= len(chunk)
+                duration = normalize_audio(raw, wav)
+                validate_rows(meta["rows"], duration)
+                meta["duration"] = duration
+                with wav.open("rb") as f:
+                    sha = hashlib.file_digest(f, "sha256").hexdigest()
+                dest = self.server.root / "audio" / (sha + ".wav")
+                compact = Path(temp)/"stream.m4a"
+                stream_sha, stream_size = make_stream(wav, compact)
+                meta["streamSha256"],meta["streamBytes"] = stream_sha,stream_size
+                with connect(self.server.root) as db:
+                    db.execute("BEGIN IMMEDIATE")
+                    old = db.execute("SELECT revision,owner FROM songs WHERE id=?", (m[1],)).fetchone()
+                    if old:
+                        if user["role"] != "admin":
+                            return self.reply(403, {"error":"Cantos enviados não podem ser alterados por membros."})
+                        if self.headers.get("If-Match") != str(old["revision"]):
+                            return self.reply(409, {"error":"Canto alterado no servidor. Sincronize antes de reenviar."})
+                    elif self.headers.get("If-None-Match") != "*":
+                        return self.reply(409, {"error":"Criação exige If-None-Match: *."})
+                    # Only accepted writes enter content-addressed storage.
+                    if not dest.exists():
+                        os.replace(wav, dest)
+                    stream_dest = dest.with_suffix(".m4a")
+                    if not stream_dest.exists():
+                        os.replace(compact, stream_dest)
+                    else:
+                        with stream_dest.open("rb") as f:
+                            meta["streamSha256"] = hashlib.file_digest(f,"sha256").hexdigest()
+                        meta["streamBytes"] = stream_dest.stat().st_size
+                    if old:
+                        revision = old["revision"] + 1
+                        db.execute("UPDATE songs SET metadata=?,sha256=?,revision=?,updated=?,active=1 WHERE id=?",
+                                   (json.dumps(meta,ensure_ascii=False),sha,revision,int(time.time()),m[1]))
+                    else:
+                        revision = 1
+                        db.execute("INSERT INTO songs(id,metadata,sha256,revision,updated,owner) VALUES (?,?,?,?,?,?)",
+                                   (m[1],json.dumps(meta,ensure_ascii=False),sha,revision,int(time.time()),user["id"]))
+                return self.reply(200, {"id":m[1], "revision":revision, "sha256":sha})
+        except (ValueError, TypeError, json.JSONDecodeError, OSError) as e:
+            self.reply(400, {"error":str(e)})
+        finally:
+            UPLOADS.release()
+
+    def do_PATCH(self):
+        suggestion=re.fullmatch(r"/api/admin/suggestions/([a-f0-9]{32})",urlsplit(self.path).path)
+        if suggestion:
+            if not self.require(admin=True):return
+            with connect(self.server.root) as db:changed=db.execute("UPDATE song_suggestions SET status='reviewed' WHERE id=? AND status='pending'",(suggestion[1],)).rowcount
+            return self.reply(200 if changed else 404,{"ok":bool(changed)})
+        m=re.fullmatch(r"/api/songs/([a-f0-9]{32})",urlsplit(self.path).path)
+        if not m:return self.reply(404,{"error":"Rota não encontrada."})
+        user=self.require(admin=True)
+        if not user:return
+        try:
+            size=self.length(MAX_META);data=json.loads(self.read_exact(size));meta=validate_meta(data)
+            with connect(self.server.root) as db:
+                db.execute("BEGIN IMMEDIATE")
+                old=db.execute("SELECT metadata,revision FROM songs WHERE id=? AND active=1",(m[1],)).fetchone()
+                if not old:return self.reply(404,{"error":"Canto não encontrado."})
+                if self.headers.get("If-Match")!=str(old["revision"]):return self.reply(409,{"error":"Canto alterado. Atualize antes de salvar."})
+                current=json.loads(old["metadata"]);meta["duration"]=current["duration"]
+                validate_rows(meta["rows"],meta["duration"])
+                meta["streamSha256"]=current.get("streamSha256","");meta["streamBytes"]=current.get("streamBytes",0)
+                revision=old["revision"]+1
+                db.execute("UPDATE songs SET metadata=?,revision=?,updated=? WHERE id=?",(json.dumps(meta,ensure_ascii=False),revision,int(time.time()),m[1]))
+            return self.reply(200,{"id":m[1],"revision":revision})
+        except (ValueError,TypeError,json.JSONDecodeError) as e:
+            return self.reply(400,{"error":str(e)})
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--data", default=os.environ.get("ASE_DATA", "./data"))
+    p.add_argument("--host", default="127.0.0.1")
+    p.add_argument("--port", type=int, default=8791)
+    args = p.parse_args()
+    root = Path(args.data).resolve()
+    initialize(root)
+    bootstrap(root, os.environ.get("ASE_ADMIN_TOKEN", ""), os.environ.get("ASE_ADMIN_LOGIN", ""), os.environ.get("ASE_ADMIN_PASSWORD", ""))
+    print(f"Catálogo em http://{args.host}:{args.port}; use HTTPS no proxy.", flush=True)
+    Server((args.host, args.port), root).serve_forever()
+
+
+if __name__ == "__main__":
+    main()
+

@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 116" preserveAspectRatio="xMidYMid slice">
+<defs>
+ <radialGradient id="bg"><stop stop-color="#146338"/><stop offset=".6" stop-color="#07371f"/><stop offset="1" stop-color="#02170e"/></radialGradient>
+ <linearGradient id="wood"><stop stop-color="#451707"/><stop offset=".24" stop-color="#b95b13"/><stop offset=".48" stop-color="#ffd076"/><stop offset=".68" stop-color="#8e340b"/><stop offset="1" stop-color="#361006"/></linearGradient>
+ <linearGradient id="hide" x2=".1" y2="1"><stop stop-color="#fff0a4"/><stop offset=".5" stop-color="#e5a442"/><stop offset="1" stop-color="#9a4b12"/></linearGradient>
+ <pattern id="weave" width="19" height="19" patternUnits="userSpaceOnUse"><path d="M0 9.5 9.5 0 19 9.5 9.5 19Z M4 9.5 9.5 4 15 9.5 9.5 15Z" fill="none" stroke="#bf862d" stroke-opacity=".19"/></pattern>
+ <g id="drum">
+  <path d="M3 14 14 88 Q29 98 46 87 L58 14Z" fill="url(#wood)" stroke="#ffc65d" stroke-width="1.5"/>
+  <path d="M5 19 16 85 M14 20 23 89 M24 20 29 91 M36 20 35 91 M47 20 42 88 M56 19 48 85" stroke="#e6a045" stroke-width="1" opacity=".7"/>
+  <path d="M5 17 18 83 15 19 26 89 27 20 34 90 40 20 42 88 52 18 48 85" fill="none" stroke="#ffd67b" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M12 76 Q30 85 48 75 L47 83 Q29 94 14 84Z" fill="#54210e" stroke="#e9a543" stroke-width="2"/>
+  <ellipse cx="30" cy="15" rx="29" ry="10" fill="url(#hide)" stroke="#ffdb7c" stroke-width="2"/>
+  <ellipse cx="30" cy="13" rx="25" ry="7" fill="none" stroke="#a66223" stroke-width="1"/>
+  <path d="M2 15 Q29 33 58 15" fill="none" stroke="#ffcc6a" stroke-width="3"/>
+ </g>
+ <g id="leaf" fill="#327644" stroke="#81aa49" stroke-width=".7">
+  <path d="M0 0 Q-18 -30 -39 -30 Q-21 -6 0 0Z"/><path d="M0 0 Q-5 -33 10 -44 Q15 -15 0 0Z"/>
+  <path d="M0 0 Q18 -31 39 -27 Q26 -6 0 0Z"/><path d="M-35 -26 0 0 9 -39 M0 0 34 -23" fill="none"/>
+ </g>
+</defs>
+<path fill="url(#bg)" d="M0 0h500v116H0z"/><path fill="url(#weave)" d="M0 0h500v116H0z"/>
+<use href="#leaf" transform="translate(21 29) rotate(-20)"/><use href="#leaf" transform="translate(88 15) rotate(34) scale(.7)"/>
+<use href="#leaf" transform="translate(481 31) scale(-1 1) rotate(-20)"/><use href="#leaf" transform="translate(414 15) scale(-.7 .7)"/>
+<use href="#drum" transform="translate(20 12) rotate(-10 30 48) scale(1.13)"/>
+<use href="#drum" transform="translate(412 12) rotate(10 30 48) scale(1.13)"/>
+<path d="M113 104 Q249 113 387 104" fill="none" stroke="#bd832b" stroke-opacity=".7"/>
+</svg>

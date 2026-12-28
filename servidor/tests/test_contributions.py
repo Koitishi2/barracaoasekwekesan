@@ -30,17 +30,55 @@ class ContributionsTest(unittest.TestCase):
   self.assertEqual(self.call('/api/contributions/admin/pix',self.admin,{'key':'teste@example.com','merchant':'Casa Teste','city':'Rio de Janeiro'})[0],200)
   code,state=self.call('/api/contributions/me?month=2026-12',token)
   self.assertEqual(code,200);self.assertEqual(state['payment']['status'],'pending')
-  payload=state['pix']['payloads']['50'];self.assertIn('540550.00',payload)
+  payload=state['pix']['payloads']['100'];self.assertIn('5406100.00',payload)
   self.assertEqual(payload[-4:],f'{binascii.crc_hqx(payload[:-4].encode(),0xffff):04X}')
-  self.assertEqual(self.call('/api/contributions/report',token,{'month':'2026-12','amount':50})[0],200)
+  self.assertEqual(self.call('/api/contributions/report',token,{'month':'2026-12','amount':100})[0],200)
   self.assertEqual(self.call('/api/contributions/me?month=2026-12',token)[1]['payment']['status'],'review')
-  self.assertEqual(self.call('/api/contributions/admin/payment',token,{'id':uid,'month':'2026-12','amount':50,'status':'paid'})[0],403)
-  self.assertEqual(self.call('/api/contributions/admin/payment',self.admin,{'id':uid,'month':'2026-12','amount':50,'status':'paid'})[0],200)
-  self.assertEqual(self.call('/api/contributions/me?month=2026-12',token)[1]['payment'],{'status':'paid','amount':50})
+  self.assertEqual(self.call('/api/contributions/admin/payment',token,{'id':uid,'month':'2026-12','amount':100,'status':'paid'})[0],403)
+  self.assertEqual(self.call('/api/contributions/admin/payment',self.admin,{'id':uid,'month':'2026-12','amount':100,'status':'paid'})[0],200)
+  self.assertEqual(self.call('/api/contributions/me?month=2026-12',token)[1]['payment'],{'status':'paid','amount':100,'receipt':False})
   self.assertEqual(self.call('/api/contributions/report',token,{'month':'2026-12','amount':100})[0],409)
   self.assertEqual(self.call('/api/contributions/admin/user',self.admin,{'id':uid,'role':'filho','active':False})[0],200)
   self.assertEqual(self.call('/api/contributions/me',token)[0],401)
   self.assertEqual(self.call('/api/contributions/admin/user',self.admin,{'name':'Outra Pessoa','login':'outro.teste','password':'senha-teste-12345','role':'filho'})[0],200)
   self.assertEqual(self.call('/api/contributions/admin/user',self.admin,{'id':'admin','role':'filho','active':False})[0],400)
+
+ def test_statement(self):
+  _,member=self.call('/api/register',data={'name':'Extrato Teste','login':'extrato.teste','password':'senha-teste-12345'})
+  uid=member['id'];token=member['token'];month='2026-12'
+  tx=contributions.payment_txid(uid,month)
+  def transaction(ref,value,typ='CREDIT'):
+   return f'<STMTTRN><TRNTYPE>{typ}<DTPOSTED>20261220120000<TRNAMT>{value}<FITID>{ref}<MEMO>PIX {tx}</STMTTRN>'
+  def body(*items,apply=False):
+   return {'month':month,'ofx':'<OFX>'+''.join(items)+'</OFX>','apply':apply}
+  route='/api/contributions/admin/import'
+  good=transaction('test-001','100.00')
+  self.assertEqual(self.call(route,token,body(good))[0],403)
+  self.assertEqual(len(self.call(route,self.admin,body(transaction('bad','50.00'),transaction('debit','100.00','DEBIT')))[1]['matches']),0)
+  self.assertEqual(len(self.call(route,self.admin,body(good,transaction('test-002','100.00')))[1]['matches']),0)
+  self.assertEqual(len(self.call(route,self.admin,body(good))[1]['matches']),1)
+  self.assertEqual(self.call('/api/contributions/me?month='+month,token)[1]['payment']['status'],'pending')
+  self.assertEqual(len(self.call(route,self.admin,body(good,apply=True))[1]['matches']),1)
+  state=self.call('/api/contributions/me?month='+month,token)[1]
+  self.assertEqual(state['payment']['status'],'paid')
+  self.assertEqual(state['confirmationSource'],'statement')
+  self.assertEqual(len(self.call(route,self.admin,body(good,apply=True))[1]['matches']),0)
+
+ def test_individual_deadlines(self):
+  _,a=self.call('/api/register',data={'name':'Prazo A','login':'prazo.a','password':'senha-teste-12345'})
+  _,b=self.call('/api/register',data={'name':'Prazo B','login':'prazo.b','password':'senha-teste-12345'})
+  month='2026-12';route='/api/contributions/admin/person-deadline'
+  data={'id':a['id'],'month':month,'due':'2026-12-25','mode':'pending'}
+  self.assertEqual(self.call(route,a['token'],data)[0],403)
+  self.assertEqual(self.call(route,self.admin,dict(data,due='2027-01-01'))[0],400)
+  self.assertEqual(self.call(route,self.admin,data)[0],200)
+  da=self.call('/api/contributions/me?month='+month,a['token'])[1]['deadline']
+  db=self.call('/api/contributions/me?month='+month,b['token'])[1]['deadline']
+  self.assertEqual(da['due'],'2026-12-25');self.assertFalse(da['overdue'])
+  self.assertEqual(db['mode'],'auto')
+  self.assertEqual(self.call(route,self.admin,dict(data,mode='overdue'))[0],200)
+  self.assertTrue(self.call('/api/contributions/me?month='+month,a['token'])[1]['deadline']['overdue'])
+  history=self.call('/api/contributions/admin/history?id='+a['id']+'&year=2026',self.admin)[1]
+  self.assertTrue(history['deadlines'][month]['overdue'])
 
 if __name__=='__main__':unittest.main()

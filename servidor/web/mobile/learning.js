@@ -1,0 +1,80 @@
+'use strict';
+(() => {
+ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const art='<svg class="learn-art" viewBox="0 0 200 170" aria-hidden="true"><defs><linearGradient id="wood" x2="1" y2="1"><stop stop-color="#ffda83"/><stop offset="1" stop-color="#a45e28"/></linearGradient></defs><g class="ring" fill="none" stroke="#d5ac59" opacity=".55"><circle cx="108" cy="83" r="71"/><circle cx="108" cy="83" r="58"/><path d="M12 84h180M108 4v160M32 25l151 116M32 143 182 24"/></g><g transform="rotate(-12 105 88)"><g class="drum-motion"><path d="M55 46 70 136 Q104 151 140 135 L155 46Z" fill="url(#wood)" stroke="#56371c" stroke-width="3"/><path d="M60 58 80 134 91 62 107 141 124 62 137 132 150 58" fill="none" stroke="#684022" stroke-width="4"/><ellipse cx="105" cy="46" rx="50" ry="17" fill="#f4d49b" stroke="#82522a" stroke-width="5"/><path d="M68 130q37 17 73-1" fill="none" stroke="#6c4024" stroke-width="6"/></g></g></svg>';
+ const btn=(label,action,extra='')=>'<button type="button" class="learn-btn" data-act="'+action+'" '+extra+'>'+esc(label)+'</button>';
+ const api=(p,b)=>window.contributionApi('/api/learning/'+p,b);
+ const queueKey='ase-learning-record-queue-v1';
+ function storageKey(){return queueKey+':'+encodeURIComponent(window.CloudSync?.accountName()||'')}
+ function queue(){try{return JSON.parse(localStorage.getItem(storageKey())||'[]')}catch(_){return []}}
+ let flushing=false;
+ async function flush(){if(flushing||!window.CloudSync?.configured())return;flushing=true;
+  try{for(const id of queue()){const r=await api('record',{id});localStorage.setItem(storageKey(),JSON.stringify(queue().filter(x=>x!==id)));if(r.xpAwarded){const n=document.createElement('div');n.className='learn-toast';n.setAttribute('role','status');n.textContent='Gravação salva · +'+r.xpAwarded+' XP';document.body.append(n);setTimeout(()=>n.remove(),3500)}}}catch(_){}finally{flushing=false}}
+ window.learningRecorded=id=>{if(!/^[a-f0-9]{32}$/.test(id||''))return;const q=queue();if(!q.includes(id))localStorage.setItem(storageKey(),JSON.stringify([...q,id]));flush()};
+ window.addEventListener('online',flush);
+ const pct=s=>Math.min(100,(s.xp%100));
+ let data=null;
+ function bind(root,handler){root.onclick=e=>{const b=e.target.closest('[data-act],[data-go]');if(!b||!root.contains(b))return;if(b.dataset.go){go(b.dataset.go);return}handler(b.dataset.act,b)}}
+ function summary(s){return '<div class="learn-progress"><div><b>Nível '+s.level+'</b><span>'+s.xp+' XP</span></div><progress max="100" value="'+pct(s)+'"></progress><small>'+ (100-pct(s))+' XP para o próximo nível</small></div>'}
+ function cards(badges){return '<div class="learn-badges">'+badges.map(b=>'<article class="learn-badge '+(b.earned?'earned':'locked')+'"><span aria-hidden="true">'+(b.earned?'★':'◇')+'</span><div><b>'+esc(b.title)+'</b><small>'+esc(b.description)+' · '+b.value+'/'+b.target+'</small></div></article>').join('')+'</div>'}
+ function error(root,e,retry){root.innerHTML='<section class="learn-card"><h2>Não foi possível carregar</h2><p>'+esc(e.message)+'</p>'+btn('Tentar novamente','retry')+'</section>';bind(root,retry)}
+ function shell(main,content){main.innerHTML='<div class="learn-shell">'+content+'</div>';return main.firstElementChild}
+ window.learningHome=main=>{
+  const root=shell(main,'<section class="learn-hero"><div><div class="learn-kicker">ESCOLA DO BARRACÃO</div><h1>Aprenda os pontos</h1><p>Escute, pratique e avance no repertório da casa.</p><button class="learn-primary" data-go="learning">Continuar aprendizagem →</button></div>'+art+'</section><div id="learnHomeStats" class="learn-card"><p>Carregando seu progresso…</p></div><h2 class="learn-heading">Explore o barracão</h2><div class="learn-grid">'+[['learning','♪','Aprender','Ouvir e acompanhar as letras'],['recordings','●','Gravar','Registrar e compartilhar'],['contributions','◇','Mensalidade','Acompanhar contribuições'],['more','☰','Mais recursos','Acervo, calendário e ajustes']].map(([p,i,t,d])=>'<button class="learn-tile" data-go="'+p+'"><span>'+i+'</span><b>'+t+'</b><small>'+d+'</small></button>').join('')+'</div>');
+  bind(root,()=>{});
+  flush().then(()=>api('home')).then(d=>{data=d;const box=root.querySelector('#learnHomeStats');if(box)box.innerHTML=summary(d.stats)+'<p>'+d.stats.learned+' pontos aprendidos · '+d.stats.weekly+' nesta semana</p>'}).catch(()=>{const box=root.querySelector('#learnHomeStats');if(box)box.innerHTML='<p>Entre na conta para acompanhar seu progresso.</p>'});
+ };
+ window.learningMore=main=>{
+  const root=shell(main,'<h1 class="learn-heading">Mais recursos</h1><div class="learn-grid">'+[['calendar','▦','Calendário','Agenda da casa'],['library','▤','Acervo','Textos e estudos'],['contributions','◇','Mensalidade','Contribuições e gestão'],['updates','↓','Atualizações','Versão do aplicativo'],['learning','★','Aprendizagem','Trilhas e conquistas']].map(([p,i,t,d])=>'<button class="learn-tile" data-go="'+p+'"><span>'+i+'</span><b>'+t+'</b><small>'+d+'</small></button>').join('')+'</div>');bind(root,()=>{});
+ };
+ window.learningScreen=main=>{
+  const root=shell(main,'<p role="status">Carregando aprendizagem…</p>');
+  async function load(tab='Trilha'){try{await flush();const d=await api('home');if(!root.isConnected)return;data=d;render(tab)}catch(e){if(root.isConnected)error(root,e,()=>load())}}
+  function render(tab){
+   const tabs=['Trilha','Conquistas','Ranking','Perfil',...(data.role==='admin'?['Gestão']:[])];
+   root.innerHTML='<div class="learn-kicker">ESCOLA DO BARRACÃO</div><h1 class="learn-heading">Aprendizagem</h1><div class="learn-tabs">'+tabs.map(t=>btn(t,'tab','data-tab="'+esc(t)+'" aria-pressed="'+(t===tab)+'"')).join('')+'</div><div id="learnContent"></div>';
+   const c=root.querySelector('#learnContent');
+   if(tab==='Trilha'){
+    const songCard=s=>'<article class="learn-step"><span class="learn-number">'+(s.progress?'✓':'♪')+'</span><div><b>'+esc(s.title)+'</b><small>'+esc(s.singer)+(s.progress?' · Revisão em '+esc(s.progress.due):' · Novo')+'</small></div>'+btn(s.progress?'Revisar':'Estudar','study','data-id="'+esc(s.id)+'"')+'</article>';
+    c.innerHTML='<section class="learn-card">'+summary(data.stats)+'<p>Escolha um grupo para estudar seus pontos. Cada ponto aprendido vale 20 XP.</p></section><h2 class="learn-heading">Grupos de aprendizagem</h2><div class="learn-groups">'+(data.groups||[]).map(g=>'<section class="learn-card"><h2>'+esc(g.name)+'</h2>'+g.songs.map(songCard).join('')+Array.from({length:2-g.songs.length},()=>'<p class="learn-coming">Em breve · próximo ponto</p>').join('')+((g.more||[]).length?'<details class="learn-more"><summary>Mais pontos ('+g.more.length+')</summary>'+g.more.map(songCard).join('')+'</details>':'')+'</section>').join('')+'</div>';
+   }else if(tab==='Conquistas')c.innerHTML='<section class="learn-card"><h2>Suas conquistas</h2><p>Aprender vale 20 XP, salvar uma gravação vale 15 XP e compartilhar vale 5 XP. Até 3 gravações e 3 compartilhamentos pontuam por dia. Revisões valem 5 XP quando estiverem previstas.</p>'+cards(data.stats.badges)+'<button class="learn-primary" data-go="recordings">Gravar um ponto</button></section>';
+   else if(tab==='Ranking')c.innerHTML='<section class="learn-card"><h2>Mais pontos aprendidos na semana</h2><p>Semana iniciada em '+esc(data.week)+'. Cada ponto conta uma vez por semana.</p>'+(data.ranking.map((r,i)=>'<article class="learn-step"><span class="learn-number">'+(i+1)+'</span><div><b>'+esc(r.name)+'</b><small>'+r.weekly+' pontos · Nível '+r.level+'</small></div>'+btn('Perfil','profile','data-id="'+esc(r.id)+'"')+'</article>').join('')||'<p>Ainda não há pontos aprendidos nesta semana.</p>')+'</section>';
+   else if(tab==='Perfil')c.innerHTML='<section class="learn-card"><h2>Meu perfil</h2>'+summary(data.stats)+cards(data.stats.badges.filter(b=>b.earned))+'</section>';
+   else if(tab==='Gestão'){c.innerHTML='<p>Carregando gestão…</p>';api('admin').then(a=>{if(!c.isConnected)return;c.innerHTML='<section class="learn-card"><h2>Gestão de conquistas</h2>'+cards(a.rules.map(b=>({...b,earned:false,value:0})))+(!window.ContributionsBridge?'<p><a class="learn-btn" href="/gestao/">Abrir painel completo do servidor</a></p>':'')+'</section><section class="learn-card"><h2>Aprendizes</h2>'+a.people.map(p=>'<article class="learn-step"><div><b>'+esc(p.name)+'</b><small>'+p.stats.learned+' aprendidos · '+p.stats.xp+' XP</small></div>'+btn('Perfil','profile','data-id="'+esc(p.id)+'"')+'</article>').join('')+'</section>'}).catch(e=>{c.textContent=e.message})}
+  }
+  async function study(id){const s=data.songs.find(x=>x.id===id);if(!s)return;
+   root.innerHTML='<div class="learn-kicker">ESTUDO DO PONTO</div><section class="learn-card learn-listen"><h1>'+esc(s.title)+'</h1><p>Acompanhe a letra durante a escuta e depois pratique no exercício.</p><div id="songPlayer"></div><div class="learn-actions">'+btn('Voltar à trilha','back')+btn('Iniciar exercício','start','data-id="'+esc(id)+'"')+'</div><p id="learnMsg" role="status"></p></section>';
+   window.openLearningPlayer?.(s,[s]); 
+   root.querySelector('#cantoLyrics')?.click();
+  }
+  async function start(id){
+   const msg=root.querySelector('#learnMsg');if(msg)msg.textContent='Preparando exercício…';
+   try{
+    const q=await api('start',{songId:id});if(!root.isConnected)return;
+    root.querySelectorAll('audio').forEach(a=>a.pause());
+    root.innerHTML='<div class="learn-kicker">EXERCÍCIO</div><section class="learn-card learn-listen learn-quiz-screen"><h1>Reconheça o ponto</h1><p>Use o player para ouvir e acompanhar a letra enquanto pratica.</p><div id="songPlayer"></div><form id="learnQuiz"><div class="learn-kicker">PERGUNTAS</div>'+q.questions.map((v,i)=>'<fieldset><legend>'+(i+1)+'. '+esc(v.prompt)+'</legend>'+v.options.map((o,j)=>'<label class="learn-option"><input required type="radio" name="q'+i+'" value="'+j+'"><span>'+esc(o)+'</span></label>').join('')+'</fieldset>').join('')+'<button class="learn-primary" type="submit">Concluir etapa</button></form>'+btn('Voltar à trilha','back')+'<p id="learnMsg" role="status"></p></section>';
+    const song=data.songs.find(s=>s.id===id);
+    if(song)window.openLearningPlayer?.(song,[song]);
+    root.querySelector('#learnQuiz').onsubmit=async e=>{
+     e.preventDefault();const form=e.currentTarget,button=form.querySelector('[type=submit]'),status=root.querySelector('#learnMsg');button.disabled=true;
+     try{
+      const answers=q.questions.map((_,i)=>Number(new FormData(form).get('q'+i)));
+      const r=await api('complete',{token:q.token,answers});if(!root.isConnected)return;
+      const won=r.correct===r.total;
+      root.querySelectorAll('audio').forEach(a=>a.pause());
+      root.innerHTML='<section class="learn-card learn-result '+(won?'success':'retry')+'" role="status" tabindex="-1"><div class="learn-result-icon" aria-hidden="true">'+(won?'★':'↻')+'</div><div class="learn-kicker">RESULTADO DA ETAPA</div><h1>'+(won?'Muito bem!':'Vamos praticar mais')+'</h1><p>Você acertou '+r.correct+' de '+r.total+' perguntas.</p><div class="learn-result-xp">'+(r.xp>0?'+'+r.xp+' XP':'0 XP')+'</div><p>'+(won?(r.xp>0?'Pontuação adicionada ao seu perfil.':'Etapa concluída. Nenhum XP adicional nesta revisão.'):'Ouça o ponto novamente e tente outra vez.')+'</p><div class="learn-actions">'+(!won?btn('Tentar novamente','study','data-id="'+esc(id)+'"'):'')+btn('Voltar à trilha','back')+'</div></section>';
+      const result=root.querySelector('.learn-result');result.focus({preventScroll:true});result.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'center'});
+     }
+     catch(err){status.textContent=err.message;button.disabled=false}
+    };
+   }catch(e){if(msg)msg.textContent=e.message}
+  }
+  bind(root,async(act,b)=>{
+   if(act==='tab')render(b.dataset.tab);
+   if(act==='back'){root.querySelectorAll('audio').forEach(a=>a.pause());load();}
+   if(act==='study')study(b.dataset.id);
+   if(act==='start')start(b.dataset.id);
+   if(act==='profile'){try{const p=await api('profile?id='+encodeURIComponent(b.dataset.id));root.innerHTML='<section class="learn-card"><div class="learn-kicker">PERFIL DE APRENDIZ</div><h1>'+esc(p.name)+'</h1><p>Nível '+p.level+' · '+p.weekly+' pontos nesta semana</p>'+cards(p.badges)+btn('Voltar','back')+'</section>'}catch(e){error(root,e,()=>load())}}
+  });load();
+ };
+})();

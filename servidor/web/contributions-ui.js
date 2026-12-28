@@ -6,9 +6,11 @@
  const select=(label,values,value)=>{const wrap=el('label',label,'contrib-field'),input=el('select');values.forEach(([v,t])=>{const o=el('option',t);o.value=v;input.append(o)});input.value=value;wrap.append(input);return [wrap,input]};
  const monthNow=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')};
  const monthLabel=v=>{const [y,m]=v.split('-').map(Number);return new Intl.DateTimeFormat('pt-BR',{month:'long',year:'numeric'}).format(new Date(y,m-1,15))};
- const statusText={pending:'Pendente',review:'Aguardando confirmação',paid:'Pago'};
+ const statusText={pending:'Pendente',review:'Aguardando confirmação',paid:'Pago · confirmado pela gestão',overdue:'Vencido'};
+ const displayStatus=(status,deadline)=>status==='paid'?'paid':status==='review'?'review':(deadline?.overdue??(deadline?.days<0))?'overdue':'pending';
  const roles=[['filho','Filho'],['admin','Administrador']];
  window.renderContributions=async function(root,api){
+  let selectedPerson=null,historyYear=String(new Date().getFullYear()),historyData=null;
   let month=monthNow(),state=null,amount=100,adminData=null,serial=0,adminTab='resumo';
   root.replaceChildren();
   const wrap=el('div','','contrib-wrap');root.append(wrap);
@@ -20,7 +22,7 @@
   async function load(){
    const ticket=++serial;
    const data=await call('me?month='+month);if(ticket!==serial)return;
-   state=data;amount=Number(data.payment.amount)||100;
+   state=data;amount=100;
    if(data.role==='admin')adminData=await call('admin/list?month='+month);
    if(ticket===serial)draw();
   }
@@ -34,65 +36,180 @@
    wrap.append(mwrap);
    if(state.role==='admin'&&adminData){drawAdmin();wrap.append(message);return}
    const payment=state.payment, c=card('Minha cartela',monthLabel(month));
-   const badge=el('span',statusText[payment.status]||'Pendente','contrib-badge '+payment.status);c.append(badge);
-   c.append(el('p','Olá, '+state.name+'. A contribuição é de R$ 100. Se precisar, escolha R$ 50.'));
+   if(state.deadline?.current && payment.status!=='paid'){
+    const n=state.deadline.days;
+    c.append(el('p',state.deadline.mode==='pending'?'Contribuição pendente.':state.deadline.mode==='overdue'?'Contribuição marcada como vencida.':n>0?'Faltam '+n+' dia(s) para o vencimento.':n===0?'A contribuição vence hoje.':'Contribuição vencida há '+(-n)+' dia(s).','contrib-reminder'));
+   }
+   const shown=displayStatus(payment.status,state.deadline),badge=el('span',statusText[shown],'contrib-badge '+shown);c.append(badge);
+   c.append(el('p','Olá, '+state.name+'. A contribuição mensal é de R$ 100.'));
    const choices=el('div','','contrib-choices');
-   for(const a of [100,50]){const b=button('R$ '+a+',00',()=>{amount=a;draw()},'contrib-choice'+(amount===a?' selected':''));b.setAttribute('aria-pressed',String(amount===a));choices.append(b)}
+   for(const a of [100]){const b=button('R$ '+a+',00',()=>{amount=a;draw()},'contrib-choice'+(amount===a?' selected':''));b.setAttribute('aria-pressed',String(amount===a));choices.append(b)}
    c.append(choices);
    if(state.pix){
     const box=el('div','','contrib-pix'),qr=el('div','','contrib-qr');
     try{const code=qrcode(0,'M');code.addData(state.pix.payloads[String(amount)]);code.make();qr.innerHTML=code.createSvgTag(4,4)}catch(e){qr.textContent='QR indisponível'}
     box.append(qr,el('b','Pix · '+state.pix.merchant),el('p','Escaneie o QR Code ou copie o código Pix.','contrib-muted'));
-    box.append(button('Copiar Pix',run(async()=>{await navigator.clipboard.writeText(state.pix.payloads[String(amount)]);message.textContent='Código Pix copiado.'})));
+    box.append(button('Copiar Pix e registrar tentativa',run(async()=>{
+     await call('intent',{month,amount});
+     if(window.copyContributionPix)await window.copyContributionPix(state.pix.payloads[String(amount)]);
+     else await navigator.clipboard.writeText(state.pix.payloads[String(amount)]);
+     message.textContent='Intenção registrada. Código Pix copiado.';
+    })));
     c.append(box);
    }else c.append(el('p','Pix ainda não configurado pela administração.','contrib-muted'));
-   if(payment.status!=='paid')c.append(button('Informar que paguei',run(async()=>{await call('report',{month,amount});message.textContent='Pagamento informado. Aguarde a confirmação do administrador.';await load()})));
+   if(payment.status!=='paid'){
+    const upload=el('label','Comprovante opcional (PDF, JPG ou PNG, até 2 MB)','contrib-field'),file=el('input');
+    file.type='file';file.accept='application/pdf,image/jpeg,image/png';upload.append(file);c.append(upload);
+    c.append(button('Informar que paguei',run(async()=>{
+     let receipt;
+     if(file.files[0]){
+      const f=file.files[0];if(f.size>2*1024*1024)throw Error('Comprovante acima de 2 MB.');
+      const url=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(Error('Falha ao ler arquivo.'));reader.readAsDataURL(f)});
+      receipt={mime:f.type,data:String(url).split(',')[1]};
+     }
+     await call('report',{month,amount,receipt});message.textContent='Pagamento informado. Aguarde a confirmação do administrador.';await load()
+    })));
+   }
    c.append(el('p','O administrador confirma o recebimento. Informar pagamento não comprova a transferência.','contrib-muted'));
    wrap.append(c);
    if(state.role==='admin'&&adminData)drawAdmin();
    wrap.append(message);
   }
   function drawAdmin(){
-   const c=card('Painel do administrador','Somente administradores podem gerenciar pessoas e confirmar pagamentos.');
+   const c=card('Gestão da contribuição','Selecione um assunto para consultar ou alterar.');
    const members=adminData.users.filter(u=>u.role!=='admin'&&u.active);
+   const panels={},nav=el('nav','','contrib-tabs');nav.setAttribute('aria-label','Gestão de contribuições');
+   const drawPage=key=>{adminTab=key;draw()};
+   for(const [key,label] of [['resumo','Resumo'],['pagamentos','Pagamentos'],['pessoas','Pessoas'],['adicionar','Adicionar pessoa'],['prazos','Vencimentos'],['pix','Pix']]){
+    const panel=el('div','','contrib-tab-panel');panel.hidden=key!==adminTab;panels[key]=panel;
+    const tab=button(label,()=>drawPage(key),'contrib-tab');tab.setAttribute('aria-pressed',String(key===adminTab));nav.append(tab)
+   }
+   c.append(nav,...Object.values(panels));
    const summary=el('div','','contrib-stats');
-   for(const [title,num] of [['Filhos ativos',members.length],['Pagos',members.filter(u=>u.status==='paid').length],['Pendentes',members.filter(u=>u.status!=='paid').length]]){
+   for(const [title,num] of [['Filhos ativos',members.length],['Pagos',members.filter(u=>u.status==='paid').length],['Em revisão',members.filter(u=>u.status==='review').length],['Pendentes',members.filter(u=>!u.status||u.status==='pending').length]]){
     const stat=el('div','','contrib-stat');stat.append(el('strong',String(num)),el('span',title));summary.append(stat)
    }
-   const panels={},nav=el('nav','','contrib-tabs');nav.setAttribute('aria-label','Assuntos da contribuição');
-   for(const [key,label] of [['resumo','Resumo'],['pagamentos','Pagamentos'],['pessoas','Pessoas e acessos'],['pix','Configurar Pix']]){
-    const panel=el('div','','contrib-tab-panel');panel.hidden=key!==adminTab;panels[key]=panel;
-    const tab=button(label,()=>{adminTab=key;for(const [k,p] of Object.entries(panels))p.hidden=k!==key;for(const t of nav.children)t.setAttribute('aria-pressed',String(t===tab))},'contrib-tab');
-    tab.setAttribute('aria-pressed',String(key===adminTab));nav.append(tab)
-   }
-   c.append(nav,...Object.values(panels));panels.resumo.append(summary);
-   panels.pagamentos.append(el('h3','Pagamentos do mês'));
-   for(const u of members){
-    const row=el('article','','contrib-person');row.append(el('b',u.name),el('span',statusText[u.status]||'Pendente','contrib-badge '+(u.status||'pending')));
-    const [aw,ai]=select('Valor',[['100','R$ 100,00'],['50','R$ 50,00']],String(u.amount||100));
-    row.append(aw,button(u.status==='paid'?'Voltar para pendente':'Confirmar pagamento',run(async()=>{
+   panels.resumo.append(summary);
+   const pagination=(panel,items,render,key)=>{
+    const size=5,pages=Math.max(1,Math.ceil(items.length/size));
+    let page=Math.min(window['contribPage_'+key]||0,pages-1);
+    function refresh(){
+     panel.replaceChildren();for(const u of items.slice(page*size,(page+1)*size))panel.append(render(u));
+     if(!items.length)panel.append(el('p','Nenhum registro encontrado.','contrib-muted'));
+     const bar=el('div','','contrib-pagination'),prev=button('Anterior',()=>{page--;window['contribPage_'+key]=page;refresh()},'contrib-secondary'),next=button('Próxima',()=>{page++;window['contribPage_'+key]=page;refresh()},'contrib-secondary');
+     prev.disabled=page===0;next.disabled=page===pages-1;bar.append(prev,el('span','Página '+(page+1)+' de '+pages),next);panel.append(bar)
+    }refresh()
+   };
+   pagination(panels.pagamentos,members,u=>{
+    const row=el('article','','contrib-person');const shown=displayStatus(u.status,u.deadline||adminData.deadline);row.append(el('b',u.name),el('span',statusText[shown],'contrib-badge '+shown));
+    const [aw,ai]=select('Valor',(Number(u.amount)===50?[['50','R$ 50,00 · histórico']]:[['100','R$ 100,00']]),String(u.amount||100));row.append(aw);
+    const intent=adminData.intents?.find(x=>x.user_id===u.id);
+    if(intent && u.status!=='paid')row.append(el('p','Pix iniciado no app · pagamento ainda não confirmado','contrib-muted'));
+    if(adminData.receipts?.includes(u.id))row.append(button('Consultar comprovante',run(async()=>{
+      const f=await call('admin/receipt?id='+encodeURIComponent(u.id)+'&month='+month);
+      const bytes=Uint8Array.from(atob(f.data),x=>x.charCodeAt(0)),url=URL.createObjectURL(new Blob([bytes],{type:f.mime}));
+      const a=el('a','Abrir comprovante');a.href=url;a.download='comprovante.'+({'application/pdf':'pdf','image/png':'png','image/jpeg':'jpg'}[f.mime]||'bin');row.append(a);
+    }),'contrib-secondary'));
+    row.append(button(u.status==='paid'?'Desfazer confirmação':'Confirmar recebimento',run(async()=>{
      const status=u.status==='paid'?'pending':'paid';
-     if(!confirm((status==='paid'?'Confirmar recebimento de ':'Marcar como pendente ')+u.name+'?'))return;
+     if(!confirm(status==='paid'?'Você conferiu o crédito no extrato de '+u.name+'?':'Desfazer sua confirmação e voltar para pendente?'))return;
      await call('admin/payment',{id:u.id,month,status,amount:Number(ai.value)});message.textContent='Registro atualizado.';await load()
-    })));
-    panels.pagamentos.append(row)
-   }
-   if(!members.length)panels.pagamentos.append(el('p','Nenhum filho ativo cadastrado.','contrib-muted'));
-   const details=el('div');details.append(el('h3','Gerenciar pessoas e acessos'));
-   for(const u of adminData.users){
-    const row=el('article','','contrib-person');row.append(el('b',u.name),el('p',(u.login||'Sem login')+' · '+(u.role==='admin'?'Administrador':'Filho')+(u.active?'':' · acesso suspenso'),'contrib-muted'));
+    })));return row
+   },'payments');
+   pagination(panels.pessoas,adminData.users,u=>{
+    const row=el('article','','contrib-person');row.append(el('b',u.name),el('p',(u.login||'Conta temporária')+' · '+(u.role==='admin'?'Administrador':'Filho')+(u.active?'':' · suspenso'),'contrib-muted'));
+    row.append(button('Ver calendário',run(async()=>{
+     selectedPerson=u.id;historyData=await call('admin/history?id='+encodeURIComponent(u.id)+'&year='+historyYear);
+     adminTab='pessoas';draw();
+    }),'contrib-secondary'));
     const [rw,ri]=select('Perfil',roles,u.role==='admin'?'admin':'filho');row.append(rw);
     row.append(button(u.active?'Salvar perfil':'Reativar acesso',run(async()=>{await call('admin/user',{id:u.id,role:ri.value,active:true});message.textContent='Acesso atualizado.';await load()})));
-    if(u.active)row.append(button('Suspender acesso',run(async()=>{if(!confirm('Suspender acesso de '+u.name+'?'))return;await call('admin/user',{id:u.id,role:ri.value,active:false});message.textContent='Acesso suspenso.';await load()}),'contrib-secondary'));
-    details.append(row)
+    if(u.active)row.append(button('Suspender',run(async()=>{if(!confirm('Suspender '+u.name+'?'))return;await call('admin/user',{id:u.id,role:ri.value,active:false});await load()}),'contrib-secondary'));
+    if(u.id!=='admin'&&window.adminResetPassword)row.append(button('Redefinir senha temporária',run(async()=>{await window.adminResetPassword(u.id)}),'contrib-secondary'));
+    row.append(button('Remover usuário',run(async()=>{if(!confirm('Remover o acesso de '+u.name+' permanentemente? O histórico financeiro será preservado.'))return;await call('admin/remove',{id:u.id});message.textContent='Acesso removido.';await load()}),'contrib-secondary'));return row
+   },'people');
+   if(selectedPerson && historyData){
+    const hist=el('section','','contrib-history');hist.append(el('h3',historyData.person.name+' · Histórico'));
+    const [yw,yi]=field('Ano','number',historyYear,{min:2000,max:2100});
+    hist.append(yw,button('Consultar ano',run(async()=>{
+     historyYear=String(yi.value);historyData=await call('admin/history?id='+encodeURIComponent(selectedPerson)+'&year='+historyYear);draw();
+    })),button('Fechar histórico',()=>{selectedPerson=null;historyData=null;draw()},'contrib-secondary'));
+    const grid=el('div','','contrib-calendar'),detail=el('div','','contrib-history-detail');
+    const labels=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+    for(let i=0;i<12;i++){
+     const m=historyYear+'-'+String(i+1).padStart(2,'0'),record=historyData.months.find(x=>x.month===m);
+     const status=record?.status||'pending';
+     const due=historyData.deadlines?.[m]||record?.deadline||{days:new Date().getTime()>new Date(m+'-'+String(historyData.dueDay||10).padStart(2,'0')+'T23:59:59').getTime()?-1:1};
+     const shown=displayStatus(status,due);
+     const b=button(labels[i]+' · '+(shown==='paid'?'Pago':shown==='review'?'Revisão':shown==='overdue'?'Vencido':'Pendente'),()=>{
+      detail.replaceChildren(el('h3',monthLabel(m)),el('p',statusText[shown]||'Pendente'));
+      if(record){
+       detail.append(el('p','Valor · R$ '+Number(record.amount).toFixed(2).replace('.',',')));
+       if(record.paid_date)detail.append(el('p','Data do pagamento informada · '+record.paid_date.split('-').reverse().join('/')));
+       if(status==='paid')detail.append(el('p',(record.confirmationSource==='statement'?'Conciliado por extrato importado · registrado em ':'Confirmação pela gestão · registrada em ')+new Date(record.updated*1000).toLocaleString('pt-BR')));
+      }
+      const [dw,di]=field('Data do pagamento conferido','date',record?.paid_date||new Date().toISOString().slice(0,10));
+      const [aw,ai]=select('Valor',(Number(record?.amount)===50?[['50','R$ 50,00 · histórico']]:[['100','R$ 100,00']]),String(record?.amount||100));
+      detail.append(aw,dw,button(status==='paid'?'Desfazer confirmação':'Confirmar recebimento',run(async()=>{
+       if(!confirm(status==='paid'?'Desfazer sua confirmação?':'O crédito consta no extrato bancário?'))return;
+       await call('admin/payment',{id:selectedPerson,month:m,status:status==='paid'?'pending':'paid',amount:Number(ai.value),paidDate:di.value});
+       message.textContent='Histórico atualizado.';
+       historyData=await call('admin/history?id='+encodeURIComponent(selectedPerson)+'&year='+historyYear);await load();
+      })));
+     },'contrib-month '+shown);
+     grid.append(b);
+    }
+    hist.append(grid,detail);panels.pessoas.prepend(hist);
    }
    const form=el('form'),[nw,ni]=field('Nome','text','',{required:true,maxLength:100}),[lw,li]=field('Usuário','text','',{required:true,minLength:3,maxLength:32}),[pw,pi]=field('Senha inicial','password','',{required:true,minLength:10,maxLength:200}),[rw,ri]=select('Perfil',roles,'filho');
-   pi.autocomplete='new-password';const submit=el('button','Adicionar pessoa','contrib-btn');form.append(nw,lw,pw,rw,submit);
+   pi.autocomplete='new-password';form.append(nw,lw,pw,rw,el('button','Adicionar pessoa','contrib-btn'));
    form.onsubmit=e=>{e.preventDefault();run(async()=>{await call('admin/user',{name:ni.value,login:li.value,password:pi.value,role:ri.value});message.textContent='Pessoa cadastrada.';await load()})()};
-   details.append(el('h3','Adicionar pessoa'),form);panels.pessoas.append(details);
-   const pix=el('div');pix.append(el('h3','Configurar Pix'));
+   panels.adicionar.append(form);
    const pf=el('form'),s=adminData.settings||{},[kw,ki]=field('Chave Pix','text',s.pix_key||'',{required:true,maxLength:77}),[nw2,ni2]=field('Nome do recebedor','text',s.merchant||'',{required:true,maxLength:25}),[cw,ci]=field('Cidade','text',s.city||'',{required:true,maxLength:15});
-   pf.append(kw,nw2,cw,el('button','Salvar Pix','contrib-btn'));pf.onsubmit=e=>{e.preventDefault();run(async()=>{await call('admin/pix',{key:ki.value,merchant:ni2.value,city:ci.value});message.textContent='Pix configurado.';await load()})()};pix.append(pf);panels.pix.append(pix);wrap.append(c);
+   pf.append(kw,nw2,cw,el('button','Salvar Pix','contrib-btn'));pf.onsubmit=e=>{e.preventDefault();run(async()=>{await call('admin/pix',{key:ki.value,merchant:ni2.value,city:ci.value});message.textContent='Pix configurado.';await load()})()};
+   const df=el('form'),[dw,di]=field('Dia do vencimento mensal','number',adminData.dueDay||10,{required:true,min:1,max:28});
+   df.append(dw,el('button','Salvar prazo padrão','contrib-btn'));df.onsubmit=e=>{e.preventDefault();run(async()=>{await call('admin/deadline',{day:Number(di.value)});message.textContent='Vencimento atualizado.';await load()})()};
+   const imp=el('section','','contrib-card'),file=el('input'),result=el('p','','contrib-muted');
+   file.type='file';file.accept='.ofx,application/x-ofx';file.setAttribute('aria-label','Extrato bancário OFX');
+   let contents='';
+   file.onchange=()=>{contents='';result.textContent='';if(file.files[0]?.size>2*1024*1024){file.value='';result.textContent='Extrato acima de 2 MB.'}};
+   const apply=button('Confirmar conciliação',run(async()=>{
+    if(!contents||!confirm('Confirma os créditos encontrados no extrato importado?'))return;
+    const res=await call('admin/import',{month,ofx:contents,apply:true});
+    message.textContent=res.matches.length+' pagamento(s) conciliado(s).';await load();
+   }));apply.disabled=true;
+   imp.append(el('h3','Conciliar extrato OFX'),el('p','Selecione o extrato do mês. Só são associados créditos de R$ 100 com identificador Pix correspondente. Confira a prévia antes de confirmar.','contrib-muted'),file,
+    button('Examinar extrato',run(async()=>{
+     if(!file.files[0])throw Error('Selecione um extrato OFX.');
+     contents=await file.files[0].text();const res=await call('admin/import',{month,ofx:contents,apply:false});
+     result.textContent=res.matches.length+' correspondência(s): '+res.matches.map(x=>x.name+' · '+x.date).join(', ')+'. Sem associação: '+res.unmatched+'.';
+     apply.disabled=!res.matches.length;
+    })),result,apply);
+   file.addEventListener('change',()=>{apply.disabled=true});
+   const deadlinePanel=panels.prazos;
+   deadlinePanel.append(el('h3','Vencimentos individuais'),el('p','Escolha a pessoa e o mês no seletor acima. O modo automático compara a data com hoje. Pagamentos confirmados permanecem pagos.','contrib-muted'));
+   const options=members.map(u=>[u.id,u.name]);
+   const [personWrap,personInput]=select('Pessoa',options,options[0]?.[0]||'');
+   const editor=el('div'),formDue=el('form');
+   function editDue(){
+    const u=members.find(x=>x.id===personInput.value);
+    editor.replaceChildren();if(!u)return;
+    const [dateWrap,dateInput]=field('Data de vencimento','date',u.deadline.due,{required:true});
+    dateInput.min=month+'-01';dateInput.max=month+'-'+String(new Date(Number(month.slice(0,4)),Number(month.slice(5,7)),0).getDate()).padStart(2,'0');
+    const [modeWrap,modeInput]=select('Controle de vencimento',[['auto','Automático pela data'],['pending','Manter pendente'],['overdue','Marcar vencido']],u.deadline.mode||'auto');
+    editor.append(dateWrap,modeWrap,el('p','Situação atual · '+statusText[displayStatus(u.status,u.deadline)],'contrib-muted'),
+     el('button','Salvar vencimento individual','contrib-btn'));
+    formDue.onsubmit=e=>{e.preventDefault();run(async()=>{
+     await call('admin/person-deadline',{id:u.id,month,due:dateInput.value,mode:modeInput.value});
+     message.textContent='Vencimento individual salvo.';await load();
+    })()};
+   }
+   personInput.onchange=editDue;formDue.append(personWrap,editor);deadlinePanel.append(formDue);
+   if(!members.length)deadlinePanel.append(el('p','Nenhuma pessoa ativa.','contrib-muted'));
+   editDue();
+   panels.pix.append(imp);
+   deadlinePanel.append(el('h3','Prazo padrão para demais pessoas'),df);
+   panels.pix.append(pf,el('p','Confira o crédito no extrato antes de confirmar o recebimento.','contrib-muted'));wrap.append(c);
   }
   wrap.append(el('p','Carregando cartela…','contrib-muted'));
   try{await load()}catch(e){wrap.replaceChildren(message);fail(e)}

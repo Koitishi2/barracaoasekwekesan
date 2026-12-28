@@ -36,7 +36,7 @@ window.recordingEvent=e=>{
  if(e.type==='level'){const meter=$('recordingLevel'),label=$('levelLabel');if(meter)meter.value=Number(e.percent)||0;if(label){const level=Number(e.percent)||0;label.textContent=level<8?'Som baixo · aproxime o aparelho':level>88?'Som alto · afaste do microfone':'Som captado'}return}
  if(e.type==='importing'){recBusy=true;recMessage=e.message||'Importando áudio…'}
  else if(e.type==='recording'){recBusy=false;recMessage='Gravando…'}
- else if(e.type==='saved'){recBusy=false;recMessage='Áudio salvo. Transcrição em andamento.'}
+ else if(e.type==='saved'){window.learningRecorded?.(e.id);recBusy=false;recMessage='Áudio salvo. Transcrição em andamento.'}
  else if(e.type==='transcribing'){recMessage='Transcrevendo no aparelho…'}
  else {recBusy=false;recMessage=e.message||''}
  if(page!=='recordings'&&page!=='library')return;
@@ -154,7 +154,7 @@ function offerPublish(id){
 }
 function publishRec(x){
  recStopPlayback();recView='publish';recId=x.id;
- const cats=['Exu','Pombagira','Preto Velho','Ritos','Orixá','Vodum','Outros'];
+ const cats=['Exu','Caboclo','Pombagira','Preto Velho','Erê','Boiadeiro','Baiano','Marinheiro','Malandro','Ritos','Orixá','Vodum','Outros'];
  main.innerHTML='<button class="link" id="pubBack">‹ Voltar</button><section class="panel"><h1 class="page-title">Dados do canto</h1><p class="note">O canto ficará disponível neste aparelho.</p><label for="pubTitle">Nome do canto</label><input class="rec-field" id="pubTitle" maxlength="120"><label for="pubSinger">Quem cantou</label><input class="rec-field" id="pubSinger" maxlength="120"><label for="pubCategory">Categoria</label><select class="rec-field" id="pubCategory"><option value="">Selecione</option>'+cats.map(c=>'<option>'+esc(c)+'</option>').join('')+'</select><button class="rec-btn" id="pubSave">Salvar nos cantos</button>'+(x.published?'<button class="rec-btn" id="pubRemove">Retirar dos cantos</button>':'')+'<p class="rec-status" id="pubError" role="status"></p></section>';
  $('pubTitle').value=x.title||'';$('pubSinger').value=x.singer||'';$('pubCategory').value=x.category||'';
  $('pubBack').onclick=()=>showRecDetail(x.id);

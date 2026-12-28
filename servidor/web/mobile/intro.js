@@ -25,7 +25,7 @@
  window.finishIntro=finish;
  window.pauseIntro=()=>{if(!finished)video.pause()};
  window.resumeIntro=()=>{if(!finished)start()};
- try{if(localStorage.getItem('ak:skip-intro')==='1')finish();else start()}catch(e){start()}
+ start();
  // If the decoder stalls before the first frame, let the user retry or skip.
  setTimeout(()=>{if(!finished&&video.currentTime<0.1)replay.hidden=false},5000);
 })();

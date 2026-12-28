@@ -16,3 +16,8 @@
 .idea/
 *.iml
 .DS_Store
+
+/dist/
+
+# Publicadores locais com endereço SSH
+/Publicar-*.bat

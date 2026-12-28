@@ -29,7 +29,8 @@
 'use strict';
 const $=id=>document.getElementById(id);
 let token='',me=null,urls=[];
-async function api(path,options={}){
+window.RecoveryWeb=async(path,body)=>(await api(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).json();
+ async function api(path,options={}){
  const h=new Headers(options.headers||{});h.set('Authorization','Bearer '+token);
  const r=await fetch(path,{...options,headers:h,cache:'no-store'});
  if(!r.ok){let e;try{e=await r.json()}catch{}throw Error(e?.error||'Falha HTTP '+r.status)}
@@ -38,7 +39,18 @@ async function api(path,options={}){
 function error(e){$('error').textContent=e.message||String(e)}
 function clear(){ $('error').textContent=''; }
 function text(tag,content,cls){let el=document.createElement(tag);el.textContent=content;if(cls)el.className=cls;return el}
-async function loadAppDownload(){const link=$('downloadApp'),status=$('downloadStatus');try{const response=await fetch('/updates/latest.json',{cache:'no-store'});if(!response.ok)throw Error('manifest');const manifest=await response.json();const url=new URL(manifest.apkUrl,location.origin);if(url.origin!==location.origin||!/^\/updates\/ase-kwe-kesan-[0-9.]+\.apk$/.test(url.pathname))throw Error('url');link.href=url.pathname;link.download=url.pathname.split('/').pop();link.textContent='Baixar APK Android · v'+manifest.versionName;status.textContent='Versão do APK mais recente publicada · '+manifest.versionName}catch{status.textContent='Baixe a versão Android disponível no servidor.'}}
+async function loadAppDownload(){
+ const link=$('downloadApp'),status=$('downloadStatus'),base='https://github.com/Koitishi2/barracaoasekwekesan/releases';
+ link.href=base+'/latest';link.removeAttribute('download');
+ try{
+  const r=await fetch('https://api.github.com/repos/Koitishi2/barracaoasekwekesan/releases/latest',{cache:'no-store'});
+  if(!r.ok)throw Error('release');const release=await r.json();
+  const m=/^android-v(0\.0\.[0-9]+)$/.exec(release.tag_name||'');if(!m||release.draft||release.prerelease)throw Error('tag');
+  const name='ase-kwe-kesan-'+m[1]+'.apk',url=base+'/download/'+release.tag_name+'/'+name;
+  if(!release.assets.some(a=>a.name===name&&a.browser_download_url===url))throw Error('asset');
+  link.href=url;link.textContent='Baixar APK Android · v'+m[1];status.textContent='Versão publicada no GitHub · '+m[1];
+ }catch{status.textContent='Consulte a versão mais recente no GitHub.'}
+}
 function release(){urls.forEach(URL.revokeObjectURL);urls=[]}
 async function refresh(){
  clear();release();const {songs}=await (await api('/api/catalog')).json();
@@ -93,7 +105,7 @@ async function editSong(song,card){
   function field(labelText,value,id){const label=document.createElement('label'),input=document.createElement('input');label.textContent=labelText;input.id=id;input.value=value||'';input.maxLength=120;input.required=true;label.append(input);form.append(label);return input}
   const title=field('Nome do canto',meta.title,'editTitle'),singer=field('Quem cantou',meta.singer,'editSinger');
   const catLabel=document.createElement('label');catLabel.textContent='Categoria';const category=document.createElement('select');
-  for(const c of ['Exu','Pombagira','Preto Velho','Ritos','Orixá','Vodum','Outros']){const o=document.createElement('option');o.value=c;o.textContent=c;category.append(o)}category.value=meta.category;catLabel.append(category);form.append(catLabel);
+  for(const c of ['Exu','Caboclo','Pombagira','Preto Velho','Erê','Boiadeiro','Baiano','Marinheiro','Malandro','Ritos','Orixá','Vodum','Outros']){const o=document.createElement('option');o.value=c;o.textContent=c;category.append(o)}category.value=meta.category;catLabel.append(category);form.append(catLabel);
   const oldRows=Array.isArray(meta.rows)?meta.rows:[],lyricsLabel=document.createElement('label');lyricsLabel.textContent='Transcrição do canto';
   const lyrics=document.createElement('textarea');lyrics.value=oldRows.map(r=>r.text||'').join('\n');lyrics.rows=Math.min(14,Math.max(5,oldRows.length));lyrics.maxLength=30000;
   const lyricsHelp=text('small',oldRows.length?'Edite um verso por linha. Quando houver marcação por palavra, o karaokê acompanha o áudio.':'Este áudio ainda não tem versos transcritos.','muted');

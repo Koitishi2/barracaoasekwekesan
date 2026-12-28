@@ -1,5 +1,38 @@
 # Histórico de versões
 
+## 0.0.62 — Atualizações via GitHub Releases
+
+- Android consulta a Release estável pública e baixa o APK dentro do aplicativo.
+- Valida SHA-256, identidade do pacote, versão e assinatura antes de oferecer a instalação.
+- A instalação continua exigindo confirmação e autorização do Android.
+- O painel web e o app web passam a apontar o download Android para o GitHub.
+- Incluído publicador de Releases e documentação do fluxo sem envio do APK ao VPS.
+
+## 0.0.61 — Download interno
+
+- Restaurada a barra de progresso do APK com download em armazenamento privado e verificação antes da instalação.
+- Nesta versão a origem ainda é o servidor de cantos.
+
+## 0.0.60 — Grupos e sincronização
+
+- Aprendizagem inclui Pombagira e os demais grupos cadastrados, com dois pontos destacados e acesso aos restantes.
+- Recalculados tempos estimados de “Dói, dói, dói” a partir do áudio. A sincronização e a letra ainda precisam de revisão humana.
+
+## 0.0.59 — Painel e exercícios
+
+- Página principal volta a servir o painel administrativo e mantém o link para o app web.
+- Exercício usa o player visual de aprendizagem, alternativas em cartões e resultado animado com XP.
+
+## 0.0.58 — Player de aprendizagem
+
+- Aba Pontos removida da navegação. Aprender concentra os estudos com player visual e letra sincronizada.
+
+## 0.0.52 a 0.0.57 — Evolução da plataforma
+
+- Foram trabalhados login inicial, recuperação por SMS, painel de mensalidades, paridade Android/web e aprendizagem com conquistas.
+- O histórico detalhado disponível está em docs e nos registros anteriores. As funcionalidades dependentes de serviço externo exigem configuração no servidor.
+
+
 O histórico abaixo reúne os registros disponíveis. APKs antigos estão em [Releases](https://github.com/Koitishi2/barracaoasekwekesan/releases). O código no ramo main é o estado atual.
 
 ## Letras e sincronização 0.0.40 — 2026-12-24

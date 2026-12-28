@@ -84,11 +84,16 @@ class SyncTests(unittest.TestCase):
     def test_invalid_audio_and_static(self):
         self.assertEqual(self.put("2"*32,self.admin,{"If-None-Match":"*"},b"not audio")[0],400)
         self.assertEqual(self.call("/api/me")[0],401)
-        code,_,home=self.call("/");self.assertEqual(code,200)
+        code,_,home=self.call("/gestao/");self.assertEqual(code,200)
+        root_code,_,root=self.call("/")
+        self.assertEqual(root_code,200)
+        self.assertEqual(root,home)
+        self.assertIn(b"/mobile/",root)
         self.assertIn(b'id="appDownload"',home);self.assertIn(b'id="downloadApp"',home)
         self.assertIn(b'Consultando a vers\xc3\xa3o do APK',home)
         code,_,appjs=self.call("/app.js");self.assertEqual(code,200)
-        self.assertIn(b"/updates/latest.json",appjs);self.assertIn(b"manifest.versionName",appjs)
+        self.assertIn(b"api.github.com/repos/Koitishi2/barracaoasekwekesan/releases/latest",appjs)
+        self.assertIn(b"browser_download_url",appjs)
         # Distribution artifacts are deliberately excluded from Git.
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);updates=root/"updates";updates.mkdir()

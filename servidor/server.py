@@ -3,6 +3,8 @@
 import argparse, base64, hashlib, hmac, json, math, os, re, secrets, shutil, sqlite3
 import struct, subprocess, tempfile, threading, time, uuid, wave
 import contributions
+import recovery
+import learning
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -12,7 +14,7 @@ from urllib.error import HTTPError, URLError
 
 MAX_AUDIO = 64 * 1024 * 1024
 MAX_META = 2 * 1024 * 1024
-CATEGORIES = {"Exu", "Pombagira", "Preto Velho", "Ritos", "Orixá", "Vodum", "Outros"}
+CATEGORIES = {"Exu", "Caboclo", "Pombagira", "Preto Velho", "Erê", "Boiadeiro", "Baiano", "Marinheiro", "Malandro", "Ritos", "Orixá", "Vodum", "Outros"}
 ID = re.compile(r"^[a-f0-9]{32}$")
 WEB = Path(__file__).parent / "web"
 UPLOADS = threading.BoundedSemaphore(3)
@@ -71,6 +73,8 @@ def initialize(root):
         if "password_salt" not in columns: db.execute("ALTER TABLE users ADD COLUMN password_salt TEXT")
         if "password_hash" not in columns: db.execute("ALTER TABLE users ADD COLUMN password_hash TEXT")
         contributions.initialize(db)
+        recovery.initialize(db)
+        learning.initialize(db)
         db.execute("CREATE UNIQUE INDEX IF NOT EXISTS users_login_unique ON users(login) WHERE login IS NOT NULL")
         db.execute("DELETE FROM service_settings WHERE key='openai_transcription'")
         # Backfill full lyrics from the already stored, timed verses.
@@ -496,6 +500,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         contribution_path=urlsplit(self.path).path
+        if contribution_path.startswith("/api/learning/"):
+            return learning.handle(self,"GET",contribution_path,connect)
         if contribution_path.startswith("/api/contributions/"):
             return contributions.handle(self,"GET",contribution_path,connect,digest)
         path = urlsplit(self.path).path
@@ -543,20 +549,21 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-cache" if file.name in ("index.html", "sw.js", "app.webmanifest") else "public, max-age=3600")
-            self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'")
+            self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://api.github.com; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'")
             self.send_header("Permissions-Policy", "microphone=(self)")
             self.send_header("X-Content-Type-Options", "nosniff")
             if file.name == "sw.js": self.send_header("Service-Worker-Allowed", "/mobile/")
             self.end_headers()
             self.wfile.write(body)
             return
-        if path in ("/", "/app.js", "/style.css", "/qrcode.js", "/contributions-ui.js", "/contributions.css"):
-            file = WEB / ({"/": "index.html"}.get(path, path[1:]))
+        if path in ("/", "/gestao/", "/app.js", "/style.css", "/qrcode.js", "/contributions-ui.js", "/contributions.css"):
+            file = WEB / ({"/": "index.html", "/gestao/": "index.html"}.get(path, path[1:]))
             body = file.read_bytes()
             self.send_response(200)
             self.send_header("Content-Type", {".html":"text/html; charset=utf-8",".js":"text/javascript; charset=utf-8",".css":"text/css; charset=utf-8"}[file.suffix])
             self.send_header("Content-Length", str(len(body)))
-            self.send_header("Content-Security-Policy", "default-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Content-Security-Policy", "default-src 'self'; connect-src 'self' https://api.github.com; media-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.end_headers()
             self.wfile.write(body)
@@ -645,6 +652,12 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(404, {"error":"Rota não encontrada."})
 
     def do_POST(self):
+        learning_path=urlsplit(self.path).path
+        if learning_path.startswith("/api/learning/"):
+            return learning.handle(self,"POST",learning_path,connect)
+        recovery_path=urlsplit(self.path).path
+        if recovery_path.startswith("/api/recovery/"):
+            return recovery.handle(self,recovery_path,connect)
         contribution_path=urlsplit(self.path).path
         if contribution_path.startswith("/api/contributions/"):
             return contributions.handle(self,"POST",contribution_path,connect,digest)
@@ -846,6 +859,7 @@ class Handler(BaseHTTPRequestHandler):
                         revision = 1
                         db.execute("INSERT INTO songs(id,metadata,sha256,revision,updated,owner) VALUES (?,?,?,?,?,?)",
                                    (m[1],json.dumps(meta,ensure_ascii=False),sha,revision,int(time.time()),user["id"]))
+                        learning.shared_recording(db,user["id"],sha,m[1])
                 return self.reply(200, {"id":m[1], "revision":revision, "sha256":sha})
         except (ValueError, TypeError, json.JSONDecodeError, OSError) as e:
             self.reply(400, {"error":str(e)})
@@ -888,6 +902,14 @@ def main():
     root = Path(args.data).resolve()
     initialize(root)
     bootstrap(root, os.environ.get("ASE_ADMIN_TOKEN", ""), os.environ.get("ASE_ADMIN_LOGIN", ""), os.environ.get("ASE_ADMIN_PASSWORD", ""))
+    def cleanup_temporary():
+        while True:
+            try:
+                with connect(root) as db: contributions.expire_temporary(db)
+            except sqlite3.Error:
+                pass
+            time.sleep(60)
+    threading.Thread(target=cleanup_temporary,daemon=True).start()
     print(f"Catálogo em http://{args.host}:{args.port}; use HTTPS no proxy.", flush=True)
     Server((args.host, args.port), root).serve_forever()
 

@@ -299,7 +299,20 @@
     save(id, title, json) { const old = getEntry(id); if (!old.id) return 'Gravação não encontrada.'; try { const rows = JSON.parse(json), t = String(title || '').trim(); let last = -1; for (const row of rows) { if (Number(row.start) < last || Number(row.end) <= Number(row.start) || Number(row.end) > Number(old.duration) + 0.05 || !String(row.text || '').trim()) return 'Tempos ou versos inválidos.'; last = Number(row.end); } if (!t || t.length > 120) return 'Informe um título de até 120 caracteres.'; upsert({ ...old, title: t, rows, text: rows.map(row => row.text).join('\n'), status: 'ready', error: '', syncState: 'local', updated: Date.now() }); return ''; } catch (_) { return 'Não foi possível salvar os versos.'; } },
     delete(id) { const old = getEntry(id); if (!old.id) return ''; if (old.syncState === 'synced') return 'Cantos sincronizados só podem ser removidos pelo administrador no site.'; entries = entries.filter(item => item.id !== id); persistEntries(); const url = objectUrls.get(id); if (url) URL.revokeObjectURL(url); objectUrls.delete(id); getDb().then(db => db.transaction(AUDIO_STORE, 'readwrite').objectStore(AUDIO_STORE).delete(id)); return ''; }
   };
-  window.CloudSync = { configured: () => Boolean(token), accountName: () => accountName, authenticate, logout, sync, browse, details,
+  async function validateSession() {
+    const saved=token;
+    if(!saved){cloud('sessionRequired','Entre para continuar.');return}
+    try {
+      const response=await fetch(API+'/api/me',{headers:{Authorization:'Bearer '+saved},cache:'no-store'});
+      if(token!==saved)return;
+      if(response.status===401){token='';accountName='';localStorage.removeItem(SESSION_KEY);cloud('sessionRequired','Sessão expirada.');return}
+      if(!response.ok)throw new Error('Servidor indisponível.');
+      const profile=await response.json();accountName=profile.name||accountName;
+      localStorage.setItem(SESSION_KEY,JSON.stringify({token:saved,name:accountName}));
+      cloud('sessionValid','Sessão validada.');
+    }catch(_){if(token===saved)cloud('sessionUnavailable','Falha de conexão.')}
+  }
+  window.CloudSync = { validateSession, configured: () => Boolean(token), accountName: () => accountName, authenticate, logout, sync, browse, details,
     streamUrl: id => objectUrls.get(id) || API + '/api/songs/' + encodeURIComponent(id) + '/audio?format=aac',
     async suggest(id, text) { try { await request('/api/songs/'+encodeURIComponent(id)+'/suggestions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ body: String(text || '').trim() }) }); cloud('suggestionSent', 'Sugestão enviada para revisão.'); } catch (error) { cloud('error', error.message || 'Não foi possível enviar a sugestão.'); } }
   };
@@ -316,12 +329,18 @@
     try {
       if (!crypto.subtle) throw new Error('O backup seguro precisa de HTTPS e de um navegador atualizado.');
       const recordings = [];
-      for (const item of entries) { const audio = await getAudio(item.id); if (audio) recordings.push({ item, mime: audio.type || 'audio/wav', audio: backupBytesToBase64(new Uint8Array(await audio.arrayBuffer())) }); }
-      const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
-      const key = await backupKey(password, salt), plain = new TextEncoder().encode(JSON.stringify({ format: 'ase-kwe-kesan-web-backup', version: 1, createdAt: new Date().toISOString(), recordings }));
-      const encrypted = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plain);
-      const file = new Blob([JSON.stringify({ format: 'ase-kwe-kesan-encrypted-backup', version: 1, salt: backupBytesToBase64(salt), iv: backupBytesToBase64(iv), data: backupBytesToBase64(new Uint8Array(encrypted)) })], { type: 'application/json' });
-      const url = URL.createObjectURL(file), anchor = document.createElement('a'); anchor.href = url; anchor.download = 'ase-kwe-kesan-backup-'+new Date().toISOString().slice(0, 10)+'.json'; anchor.click(); setTimeout(() => URL.revokeObjectURL(url), 30000);
+      let total=0;
+      for (const item of entries) {
+        let audio=await getAudio(item.id);if(!audio)continue;
+        const magic=await audio.slice(0,4).text();
+        if(magic!=='RIFF')audio=(await toWav(audio)).blob;
+        total+=audio.size;if(total>250*1024*1024)throw Error('Backup excede o limite do navegador.');
+        recordings.push({item,audio});
+      }
+      const file=await PortableBackup.encode(recordings,password);
+      const url=URL.createObjectURL(file),anchor=document.createElement('a');
+      anchor.href=url;anchor.download='ase-kwe-kesan-backup-'+new Date().toISOString().slice(0,10)+'.akbackup';anchor.click();
+      setTimeout(()=>URL.revokeObjectURL(url),30000);
       if (box) box.textContent = 'Backup criptografado criado. Guarde o arquivo e a senha em locais seguros.';
     } catch (error) { if (box) box.textContent = error.message || 'Não foi possível criar o backup.'; }
   }
@@ -330,6 +349,17 @@
     try {
       if (!crypto.subtle) throw new Error('A restauração segura precisa de HTTPS e de um navegador atualizado.');
       if (!file || file.size > 300 * 1024 * 1024) throw new Error('Arquivo inválido ou maior que 300 MB.');
+      if(await PortableBackup.isPortable(file)){
+        const records=await PortableBackup.decode(file,password);let count=0;
+        for(const record of records){
+          if(getEntry(record.item.id).id)continue;
+          await putAudio(record.item.id,record.audio);
+          upsert({...record.item,published:false,syncState:'local',status:'ready',source:'backup',serverRevision:undefined,serverSha:undefined,updated:Date.now()});
+          count++;
+        }
+        if(box)box.textContent=count+' gravação(ões) restaurada(s). Arquivos existentes foram preservados.';
+        window.refreshLocalCantoCards?.();return;
+      }
       const envelope = JSON.parse(await file.text());
       if (envelope.format !== 'ase-kwe-kesan-encrypted-backup' || envelope.version !== 1) throw new Error('Este arquivo não é um backup web válido.');
       const key = await backupKey(password, backupBase64ToBytes(envelope.salt));
@@ -346,5 +376,5 @@
     } catch (_) { if (box) box.textContent = 'Não foi possível abrir o backup. Confira o arquivo e a senha.'; }
   }
   let backupPicker;
-  window.Backup = { exportBackup, chooseRestore(password) { backupPicker ||= Object.assign(document.createElement('input'), { type: 'file', accept: '.json,application/json' }); backupPicker.onchange = () => { const file = backupPicker.files?.[0]; backupPicker.value = ''; if (file) restoreBackup(password, file); }; backupPicker.click(); } };
+  window.Backup = { exportBackup, chooseRestore(password) { backupPicker ||= Object.assign(document.createElement('input'), { type: 'file', accept: '.akbackup,.json,application/json,application/octet-stream' }); backupPicker.onchange = () => { const file = backupPicker.files?.[0]; backupPicker.value = ''; if (file) restoreBackup(password, file); }; backupPicker.click(); } };
 })();

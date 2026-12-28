@@ -24,13 +24,15 @@ public final class ContributionsBridge {
             int status=0;String result="{\"error\":\"Falha na conexão.\"}";
             HttpURLConnection c=null;
             try{
-                if(path==null||!path.matches("/api/contributions/(me|report|admin/(list|user|payment|pix))(\\?[a-zA-Z0-9=&%-]*)?"))throw new IOException("Rota inválida.");
-                String token=cloud.sessionToken();if(token.isEmpty())throw new IOException("Entre na sua conta.");
+                boolean learning=path!=null&&path.matches("/api/learning/(home|profile|admin|start|complete|record)(\\?[a-zA-Z0-9=&%-]*)?");
+                boolean recovery=path!=null&&path.matches("/api/recovery/((link|reset)/(start|finish)|admin-reset)");
+                if(!recovery&&!learning&&(path==null||!path.matches("/api/contributions/(me|report|intent|admin/(list|user|payment|pix|deadline|remove|receipt|history|import|person-deadline))(\\?[a-zA-Z0-9=&%-]*)?")))throw new IOException("Rota inválida.");
+                String token=cloud.sessionToken();if(token.isEmpty()&&(!recovery||!path.startsWith("/api/recovery/reset/")))throw new IOException("Entre na sua conta.");
                 c=(HttpURLConnection)new URL("https://cantos.umaamigaarquiteta.cloud"+path).openConnection();
                 c.setConnectTimeout(12000);c.setReadTimeout(20000);c.setUseCaches(false);
-                c.setRequestProperty("Authorization","Bearer "+token);c.setRequestProperty("Accept","application/json");
+                if(!token.isEmpty())c.setRequestProperty("Authorization","Bearer "+token);c.setRequestProperty("Accept","application/json");
                 if(body!=null&&!body.isEmpty()){
-                    byte[] bytes=body.getBytes(StandardCharsets.UTF_8);if(bytes.length>8192)throw new IOException("Dados muito grandes.");
+                    byte[] bytes=body.getBytes(StandardCharsets.UTF_8);if(bytes.length>3*1024*1024)throw new IOException("Dados muito grandes.");
                     c.setRequestMethod("POST");c.setDoOutput(true);c.setRequestProperty("Content-Type","application/json");
                     c.setFixedLengthStreamingMode(bytes.length);try(OutputStream out=c.getOutputStream()){out.write(bytes);}
                 }

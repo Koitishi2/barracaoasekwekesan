@@ -34,6 +34,22 @@ public final class CloudSync {
             HttpURLConnection c=(HttpURLConnection)new URL(BASE+(register?"/api/register":"/api/login")).openConnection();c.setRequestMethod("POST");c.setConnectTimeout(20000);c.setReadTimeout(30000);c.setDoOutput(true);c.setRequestProperty("Content-Type","application/json; charset=utf-8");byte[] bytes=body.toString().getBytes(StandardCharsets.UTF_8);c.setFixedLengthStreamingMode(bytes.length);try(OutputStream out=c.getOutputStream()){out.write(bytes);}int status=c.getResponseCode();String response=read(status>=400?c.getErrorStream():c.getInputStream());if(status!=200&&status!=201)throw new IOException(new JSONObject(response).optString("error","Não foi possível entrar."));JSONObject account=new JSONObject(response);String token=account.getString("token"),accountName=account.optString("name",login==null?"":login.trim());prefs.edit().putString("token",token).putString("account_name",accountName).apply();event("authenticated","Logado com sucesso como "+accountName+".");doSync();
         }catch(Exception e){event("error",e.getMessage()==null?"Não foi possível entrar no servidor.":e.getMessage());}
     }});}
+    @JavascriptInterface public void validateSession(){
+        if(closed)return;
+        jobs.execute(()->{
+            String token=prefs.getString("token","");
+            if(token.isEmpty()){event("sessionRequired","Entre para continuar.");return;}
+            HttpURLConnection c=null;
+            try{
+                c=open("/api/me",token,"GET");int status=c.getResponseCode();
+                if(!token.equals(prefs.getString("token","")))return;
+                if(status==401){prefs.edit().remove("token").remove("account_name").apply();event("sessionRequired","Sessão expirada.");}
+                else if(status==200){JSONObject profile=new JSONObject(read(c.getInputStream()));prefs.edit().putString("account_name",profile.optString("name","Conta")).apply();event("sessionValid","Sessão validada.");}
+                else event("sessionUnavailable","Servidor indisponível.");
+            }catch(Exception e){event("sessionUnavailable","Falha de conexão.");}
+            finally{if(c!=null)c.disconnect();}
+        });
+    }
     @JavascriptInterface public void sync(){if(closed)return;jobs.execute(new Runnable(){public void run(){doSync();}});}
     @JavascriptInterface public void browse(){if(closed)return;jobs.execute(new Runnable(){public void run(){try{HttpURLConnection c=open("/api/catalog","", "GET");if(c.getResponseCode()!=200)throw new IOException("Catálogo temporariamente indisponível.");JSONObject data=new JSONObject(read(c.getInputStream()));JSONObject e=new JSONObject();e.put("type","catalog");e.put("songs",data.optJSONArray("songs")==null?new JSONArray():data.getJSONArray("songs"));activity.notifyCloud(e.toString());}catch(Exception ex){event("error",ex.getMessage()==null?"Não foi possível carregar os cantos publicados.":ex.getMessage());}}});}
     @JavascriptInterface public String streamUrl(String id){if(id==null||!id.matches("[a-f0-9]{32}"))return "";return BASE+"/api/songs/"+id+"/audio?format=aac";}
@@ -41,7 +57,7 @@ public final class CloudSync {
     private void doSync(){
         String token=prefs.getString("token","");
         try {
-            event("progress","Conferindo os cantos públicos…");String owner="";if(!token.isEmpty()){HttpURLConnection me=open("/api/me",token,"GET");int ms=me.getResponseCode();if(ms==401){prefs.edit().remove("token").remove("account_name").apply();token="";event("progress","Sessão expirada. Baixando cantos públicos…");}else if(ms!=200)throw new IOException("Não foi possível validar a conta.");else{JSONObject profile=new JSONObject(read(me.getInputStream()));owner=profile.optString("id");String name=profile.optString("name","");if(!name.isEmpty()){prefs.edit().putString("account_name",name).apply();event("account","Logado com sucesso · "+name);}}}HttpURLConnection c=open("/api/catalog",token,"GET");int status=c.getResponseCode();if(status!=200)throw new IOException("Servidor respondeu "+status+".");
+            event("progress","Conferindo os cantos públicos…");String owner="";if(!token.isEmpty()){HttpURLConnection me=open("/api/me",token,"GET");int ms=me.getResponseCode();if(ms==401){prefs.edit().remove("token").remove("account_name").apply();token="";event("loggedOut","Sessão expirada. Entre novamente.");}else if(ms!=200)throw new IOException("Não foi possível validar a conta.");else{JSONObject profile=new JSONObject(read(me.getInputStream()));owner=profile.optString("id");String name=profile.optString("name","");if(!name.isEmpty()){prefs.edit().putString("account_name",name).apply();event("account","Logado com sucesso · "+name);}}}HttpURLConnection c=open("/api/catalog",token,"GET");int status=c.getResponseCode();if(status!=200)throw new IOException("Servidor respondeu "+status+".");
             JSONObject catalog=new JSONObject(read(c.getInputStream()));JSONArray songs=catalog.getJSONArray("songs");Map<String,JSONObject> remote=new HashMap<>();for(int i=0;i<songs.length();i++){JSONObject x=songs.getJSONObject(i);remote.put(x.getString("id"),x);}
             JSONArray local=new JSONArray(recordings.list());int uploaded=0;
             if(!token.isEmpty())for(int i=0;i<local.length();i++){JSONObject x=local.getJSONObject(i);if(!x.optBoolean("published")||x.optString("syncState").equals("synced"))continue;String id=x.optString("id");JSONObject r=remote.get(id);if(r==null){upload(x,token,null);uploaded++;}else if(owner.equals(r.optString("owner"))){if(x.has("serverRevision")&&x.optInt("serverRevision")!=r.optInt("revision"))throw new IOException("Este canto mudou no servidor em outro aparelho. Baixe a versão mais recente antes de editar.");upload(x,token,r);uploaded++;}else if(!x.optString("syncState").equals("synced")){throw new IOException("Este canto já existe no servidor com outro responsável. Nenhum dado foi sobrescrito.");}}

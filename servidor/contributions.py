@@ -1,15 +1,74 @@
-import binascii, hashlib, hmac, json, re, secrets, time, unicodedata, uuid
+import base64, binascii, hashlib, hmac, json, re, secrets, time, unicodedata, uuid
 from datetime import datetime, timezone
 from urllib.parse import parse_qs, urlsplit
 
 def initialize(db):
+    cols={row[1] for row in db.execute("PRAGMA table_info(users)")}
+    if 'created_at' not in cols: db.execute("ALTER TABLE users ADD COLUMN created_at INTEGER")
+    if 'removed_at' not in cols: db.execute("ALTER TABLE users ADD COLUMN removed_at INTEGER")
+    db.execute("UPDATE users SET created_at=? WHERE created_at IS NULL",(int(time.time()),))
+    db.execute("""CREATE TRIGGER IF NOT EXISTS contribution_user_created AFTER INSERT ON users
+      WHEN NEW.created_at IS NULL BEGIN UPDATE users SET created_at=unixepoch() WHERE id=NEW.id; END""")
+    cols={row[1] for row in db.execute("PRAGMA table_info(contributions)")}
+    if cols and 'paid_date' not in cols: db.execute("ALTER TABLE contributions ADD COLUMN paid_date TEXT")
+    cols={row[1] for row in db.execute("PRAGMA table_info(contributions)")}
+    if cols and 'source' not in cols: db.execute("ALTER TABLE contributions ADD COLUMN source TEXT")
+    if cols and 'bank_ref' not in cols: db.execute("ALTER TABLE contributions ADD COLUMN bank_ref TEXT")
     db.executescript('''
       CREATE TABLE IF NOT EXISTS contribution_settings(id INTEGER PRIMARY KEY CHECK(id=1), pix_key TEXT NOT NULL, merchant TEXT NOT NULL, city TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS contributions(user_id TEXT NOT NULL REFERENCES users(id), month TEXT NOT NULL,
-        status TEXT NOT NULL, amount INTEGER NOT NULL, updated INTEGER NOT NULL, reviewed_by TEXT,
+        status TEXT NOT NULL, amount INTEGER NOT NULL, updated INTEGER NOT NULL, reviewed_by TEXT, paid_date TEXT, source TEXT, bank_ref TEXT,
         PRIMARY KEY(user_id,month));
+      CREATE TABLE IF NOT EXISTS contribution_deadlines(user_id TEXT NOT NULL, month TEXT NOT NULL,
+        due_date TEXT NOT NULL, mode TEXT NOT NULL, updated INTEGER NOT NULL, PRIMARY KEY(user_id,month));
+      CREATE TABLE IF NOT EXISTS contribution_preferences(id INTEGER PRIMARY KEY CHECK(id=1), due_day INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS contribution_imports(ref TEXT PRIMARY KEY, user_id TEXT NOT NULL, month TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS contribution_intents(user_id TEXT NOT NULL, month TEXT NOT NULL,
+        amount INTEGER NOT NULL, created INTEGER NOT NULL, PRIMARY KEY(user_id,month));
+      CREATE TABLE IF NOT EXISTS contribution_receipts(user_id TEXT NOT NULL, month TEXT NOT NULL, mime TEXT NOT NULL,
+        content BLOB NOT NULL, PRIMARY KEY(user_id,month));
       CREATE TABLE IF NOT EXISTS contribution_audit(id TEXT PRIMARY KEY, actor TEXT NOT NULL, action TEXT NOT NULL, target TEXT NOT NULL, created INTEGER NOT NULL);
     ''')
+
+def remove_user(db,uid,actor):
+    db.execute("UPDATE users SET name='Conta removida',login=NULL,password_salt=NULL,password_hash=NULL,active=0,removed_at=?,token_hash=? WHERE id=?",
+      (int(time.time()),hashlib.sha256(secrets.token_bytes(32)).hexdigest(),uid))
+    db.execute("DELETE FROM sessions WHERE user_id=?",(uid,))
+    audit(db,actor,'user_removed',uid)
+
+def expire_temporary(db):
+    rows=db.execute("SELECT id FROM users WHERE role!='admin' AND login IS NULL AND removed_at IS NULL AND created_at<=?",(int(time.time())-86400,)).fetchall()
+    for row in rows: remove_user(db,row['id'],'system')
+
+def due_info(month,day):
+    from datetime import date, timedelta
+    import calendar
+    today=(datetime.now(timezone.utc)-timedelta(hours=3)).date()
+    year,mon=map(int,month.split('-'))
+    due=date(year,mon,min(day,calendar.monthrange(year,mon)[1]))
+    return {'due':due.isoformat(),'days':(due-today).days,'current':month==current_month()}
+
+def person_due(db,uid,month,day):
+    from datetime import date, timedelta
+    info=due_info(month,day)
+    row=db.execute('SELECT due_date,mode FROM contribution_deadlines WHERE user_id=? AND month=?',(uid,month)).fetchone()
+    info['mode']=row['mode'] if row else 'auto'
+    if row:
+        info['due']=row['due_date']
+        today=(datetime.now(timezone.utc)-timedelta(hours=3)).date()
+        info['days']=(date.fromisoformat(row['due_date'])-today).days
+    info['overdue']=info['mode']=='overdue' or (info['mode']=='auto' and info['days']<0)
+    return info
+
+def receipt_data(value):
+    if not isinstance(value,dict):raise ValueError('Comprovante inválido.')
+    mime=value.get('mime','')
+    try: raw=base64.b64decode(value.get('data',''),validate=True)
+    except (ValueError,TypeError):raise ValueError('Comprovante inválido.')
+    if not 1<=len(raw)<=2*1024*1024:raise ValueError('Comprovante deve ter até 2 MB.')
+    valid=(mime=='application/pdf' and raw.startswith(b'%PDF-')) or (mime=='image/png' and raw.startswith(bytes.fromhex('89504e470d0a1a0a'))) or (mime=='image/jpeg' and raw.startswith(bytes.fromhex('ffd8ff')))
+    if not valid:raise ValueError('Envie PDF, PNG ou JPEG válido.')
+    return mime,raw
 
 def month_value(value):
     value=str(value)
@@ -25,11 +84,14 @@ def clean_ascii(value,limit):
     value=unicodedata.normalize('NFKD',str(value)).encode('ascii','ignore').decode().upper()
     return re.sub(r'[^A-Z0-9 .-]','',value).strip()[:limit]
 
-def pix_payload(settings,amount):
+def payment_txid(uid,month):
+    return hashlib.sha256(('ase:'+uid+':'+month).encode()).hexdigest()[:25].upper()
+
+def pix_payload(settings,amount,txid='***'):
     def tlv(tag,value): return tag+f'{len(value):02d}'+value
     account=tlv('00','br.gov.bcb.pix')+tlv('01',settings['pix_key'])
     payload=tlv('00','01')+tlv('26',account)+tlv('52','0000')+tlv('53','986')+tlv('54',f'{amount:.2f}')+tlv('58','BR')
-    payload+=tlv('59',settings['merchant'])+tlv('60',settings['city'])+tlv('62',tlv('05','***'))+'6304'
+    payload+=tlv('59',settings['merchant'])+tlv('60',settings['city'])+tlv('62',tlv('05',txid))+'6304'
     return payload+f'{binascii.crc_hqx(payload.encode("ascii"),0xffff):04X}'
 
 def audit(db,actor,action,target):
@@ -44,32 +106,130 @@ def handle(h,method,path,connect,digest):
     try:
         data={}
         if method=='POST':
-            data=json.loads(h.read_exact(h.length(8192)))
+            data=json.loads(h.read_exact(h.length(3*1024*1024 if endpoint in ('report','admin/import') else 8192)))
             if not isinstance(data,dict):raise ValueError('Dados inválidos.')
         with connect(h.server.root) as db:
+            expire_temporary(db)
+            pref=db.execute('SELECT due_day FROM contribution_preferences WHERE id=1').fetchone()
+            due_day=pref['due_day'] if pref else 10
             settings=db.execute('SELECT * FROM contribution_settings WHERE id=1').fetchone()
             if method=='GET' and endpoint=='me':
                 month=month_value(parse_qs(urlsplit(h.path).query).get('month',[current_month()])[0])
-                row=db.execute('SELECT status,amount FROM contributions WHERE user_id=? AND month=?',(user['id'],month)).fetchone()
+                row=db.execute('SELECT status,amount,source FROM contributions WHERE user_id=? AND month=?',(user['id'],month)).fetchone()
                 payment=dict(row) if row else {'status':'pending','amount':100}
                 pix=None
-                if settings:pix={'key':settings['pix_key'],'merchant':settings['merchant'],'payloads':{str(a):pix_payload(settings,a) for a in (50,100)}}
-                return h.reply(200,{'role':'admin' if admin else 'filho','name':user['name'],'month':month,'payment':payment,'pix':pix})
-            if method=='POST' and endpoint=='report':
+                if settings:pix={'key':settings['pix_key'],'merchant':settings['merchant'],'payloads':{str(a):pix_payload(settings,a,payment_txid(user['id'],month)) for a in (100,)}}
+                source=payment.pop('source',None)
+                payment['receipt']=bool(db.execute('SELECT 1 FROM contribution_receipts WHERE user_id=? AND month=?',(user['id'],month)).fetchone())
+                return h.reply(200,{'role':'admin' if admin else 'filho','name':user['name'],'month':month,'payment':payment,'pix':pix,'deadline':person_due(db,user['id'],month,due_day),'confirmationSource':(source or 'manual') if payment['status']=='paid' else None})
+            if method=='POST' and endpoint=='intent':
                 month=month_value(data.get('month',''));amount=data.get('amount')
-                if amount not in (50,100):raise ValueError('Escolha R$ 50 ou R$ 100.')
+                if month!=current_month() or amount != 100:raise ValueError('Mês ou valor inválido.')
                 row=db.execute('SELECT status FROM contributions WHERE user_id=? AND month=?',(user['id'],month)).fetchone()
                 if row and row['status']=='paid':return h.reply(409,{'error':'Pagamento já confirmado.'})
-                db.execute('INSERT INTO contributions VALUES(?,?,?,?,?,NULL) ON CONFLICT(user_id,month) DO UPDATE SET status=excluded.status,amount=excluded.amount,updated=excluded.updated',
+                db.execute('INSERT OR REPLACE INTO contribution_intents VALUES(?,?,?,?)',(user['id'],month,amount,int(time.time())))
+                audit(db,user['id'],'pix_started',user['id']+':'+month)
+                return h.reply(200,{'ok':True})
+            if method=='POST' and endpoint=='report':
+                month=month_value(data.get('month',''));amount=data.get('amount')
+                if amount != 100:raise ValueError('A contribuição é de R$ 100.')
+                row=db.execute('SELECT status FROM contributions WHERE user_id=? AND month=?',(user['id'],month)).fetchone()
+                if row and row['status']=='paid':return h.reply(409,{'error':'Pagamento já confirmado.'})
+                if data.get('receipt'):
+                    mime,raw=receipt_data(data['receipt'])
+                    db.execute('INSERT OR REPLACE INTO contribution_receipts VALUES(?,?,?,?)',(user['id'],month,mime,raw))
+                db.execute('INSERT INTO contributions(user_id,month,status,amount,updated,reviewed_by) VALUES(?,?,?,?,?,NULL) ON CONFLICT(user_id,month) DO UPDATE SET status=excluded.status,amount=excluded.amount,updated=excluded.updated',
                   (user['id'],month,'review',amount,int(time.time())))
                 audit(db,user['id'],'reported',user['id']+':'+month)
                 return h.reply(200,{'ok':True})
             if method=='GET' and endpoint=='admin/list':
                 month=month_value(parse_qs(urlsplit(h.path).query).get('month',[current_month()])[0])
                 rows=db.execute('''SELECT u.id,u.name,u.login,u.role,u.active,c.status,c.amount FROM users u
-                  LEFT JOIN contributions c ON c.user_id=u.id AND c.month=? ORDER BY u.name''',(month,)).fetchall()
-                return h.reply(200,{'month':month,'users':[dict(r) for r in rows],
-                  'settings':dict(settings) if settings else None})
+                  LEFT JOIN contributions c ON c.user_id=u.id AND c.month=? WHERE u.removed_at IS NULL ORDER BY u.name''',(month,)).fetchall()
+                return h.reply(200,{'month':month,'users':[dict(r,deadline=person_due(db,r['id'],month,due_day)) for r in rows],
+                  'settings':dict(settings) if settings else None,'dueDay':due_day,'deadline':due_info(month,due_day),
+                  'intents':[dict(x) for x in db.execute('SELECT user_id,amount,created FROM contribution_intents WHERE month=?',(month,))],
+                  'receipts':[x['user_id'] for x in db.execute('SELECT user_id FROM contribution_receipts WHERE month=?',(month,))]})
+            if method=='POST' and endpoint=='admin/import':
+                month=month_value(data.get('month',''))
+                text=data.get('ofx','')
+                if not isinstance(text,str) or len(text)>2*1024*1024 or '<OFX' not in text.upper():raise ValueError('Extrato OFX inválido (até 2 MB).')
+                blocks=re.findall(r'<STMTTRN>(.*?)</STMTTRN>',text,re.I|re.S)
+                if not blocks:raise ValueError('Nenhuma transação encontrada.')
+                people=db.execute("SELECT id,name FROM users WHERE role!='admin' AND active=1 AND removed_at IS NULL").fetchall()
+                mapping={payment_txid(u['id'],month):u for u in people}
+                matches=[];unmatched=0;seen=set()
+                for block in blocks:
+                    def tag(name):
+                        m=re.search(r'<'+name+r'>([^<\r\n]+)',block,re.I)
+                        return m.group(1).strip() if m else ''
+                    try:
+                        from decimal import Decimal
+                        from datetime import datetime
+                        value=Decimal(tag('TRNAMT').replace(',','.'))
+                        date=datetime.strptime(tag('DTPOSTED')[:8],'%Y%m%d').date().isoformat()
+                    except Exception:
+                        unmatched+=1;continue
+                    fit=tag('FITID');memo=(tag('MEMO')+' '+tag('NAME')).upper()
+                    ids=[tx for tx in mapping if tx in memo]
+                    if tag('TRNTYPE').upper()!='CREDIT' or value!=100 or not fit or len(ids)!=1:unmatched+=1;continue
+                    ref=hashlib.sha256(('ofx:'+fit).encode()).hexdigest()
+                    uid=mapping[ids[0]]['id']
+                    if ref in seen or db.execute('SELECT 1 FROM contribution_imports WHERE ref=?',(ref,)).fetchone():continue
+                    seen.add(ref)
+                    old=db.execute('SELECT status FROM contributions WHERE user_id=? AND month=?',(uid,month)).fetchone()
+                    if old and old['status']=='paid':continue
+                    matches.append({'id':uid,'name':mapping[ids[0]]['name'],'date':date,'ref':ref})
+                # A duplicate charge identifier requires human review.
+                counts={m['id']:sum(x['id']==m['id'] for x in matches) for m in matches}
+                unique=[m for m in matches if counts[m['id']]==1]
+                if data.get('apply') is True:
+                    for m in unique:
+                        db.execute('''INSERT INTO contributions(user_id,month,status,amount,updated,reviewed_by,paid_date,source,bank_ref)
+                          VALUES(?,?,'paid',100,?,?,?,?,?) ON CONFLICT(user_id,month) DO UPDATE SET
+                          status='paid',amount=100,updated=excluded.updated,reviewed_by=excluded.reviewed_by,
+                          paid_date=excluded.paid_date,source=excluded.source,bank_ref=excluded.bank_ref''',
+                          (m['id'],month,int(time.time()),user['id'],m['date'],'statement',m['ref']))
+                        db.execute('INSERT INTO contribution_imports VALUES(?,?,?)',(m['ref'],m['id'],month))
+                        audit(db,user['id'],'statement_matched',m['id']+':'+month)
+                return h.reply(200,{'matches':[{k:v for k,v in m.items() if k!='ref'} for m in unique],
+                  'unmatched':unmatched+len(matches)-len(unique),'applied':data.get('apply') is True})
+            if method=='GET' and endpoint=='admin/history':
+                q=parse_qs(urlsplit(h.path).query);uid=q.get('id',[''])[0];year=q.get('year',[''])[0]
+                if not re.fullmatch(r'\d{4}',year) or not 2000<=int(year)<=2100:raise ValueError('Ano inválido.')
+                person=db.execute('SELECT id,name FROM users WHERE id=? AND removed_at IS NULL',(uid,)).fetchone()
+                if not person:raise ValueError('Pessoa não encontrada.')
+                rows=db.execute('SELECT month,status,amount,updated,reviewed_by,paid_date,source,bank_ref FROM contributions WHERE user_id=? AND month LIKE ? ORDER BY month',(uid,year+'-%')).fetchall()
+                return h.reply(200,{'person':dict(person),'year':year,'deadlines':{year+'-%02d'%i:person_due(db,uid,year+'-%02d'%i,due_day) for i in range(1,13)},'months':[dict(x,deadline=person_due(db,uid,x['month'],due_day),confirmationSource=(x['source'] or 'manual') if x['status']=='paid' else None) for x in rows],'dueDay':due_day})
+            if method=='GET' and endpoint=='admin/receipt':
+                q=parse_qs(urlsplit(h.path).query);uid=q.get('id',[''])[0];month=month_value(q.get('month',[''])[0])
+                row=db.execute('SELECT mime,content FROM contribution_receipts WHERE user_id=? AND month=?',(uid,month)).fetchone()
+                if not row:return h.reply(404,{'error':'Comprovante não encontrado.'})
+                return h.reply(200,{'mime':row['mime'],'data':base64.b64encode(row['content']).decode()})
+            if method=='POST' and endpoint=='admin/person-deadline':
+                from datetime import date
+                uid=str(data.get('id',''));month=month_value(data.get('month',''))
+                mode=data.get('mode','auto')
+                if mode not in ('auto','pending','overdue'):raise ValueError('Situação inválida.')
+                if not db.execute("SELECT 1 FROM users WHERE id=? AND role!='admin' AND removed_at IS NULL",(uid,)).fetchone():raise ValueError('Pessoa não encontrada.')
+                try: due=date.fromisoformat(data.get('due',''))
+                except (ValueError,TypeError):raise ValueError('Data inválida.')
+                if due.strftime('%Y-%m')!=month:raise ValueError('A data deve pertencer ao mês selecionado.')
+                db.execute('INSERT OR REPLACE INTO contribution_deadlines VALUES(?,?,?,?,?)',(uid,month,due.isoformat(),mode,int(time.time())))
+                audit(db,user['id'],'person_deadline_updated',uid+':'+month)
+                return h.reply(200,{'ok':True,'deadline':person_due(db,uid,month,due_day)})
+            if method=='POST' and endpoint=='admin/deadline':
+                day=data.get('day')
+                if type(day) is not int or not 1<=day<=28:raise ValueError('Escolha um dia de 1 a 28.')
+                db.execute('INSERT OR REPLACE INTO contribution_preferences VALUES(1,?)',(day,))
+                audit(db,user['id'],'deadline_updated',str(day))
+                return h.reply(200,{'ok':True})
+            if method=='POST' and endpoint=='admin/remove':
+                uid=str(data.get('id',''))
+                if uid==user['id']:raise ValueError('Não é possível remover seu próprio acesso.')
+                if not db.execute('SELECT 1 FROM users WHERE id=? AND removed_at IS NULL',(uid,)).fetchone():raise ValueError('Pessoa não encontrada.')
+                remove_user(db,uid,user['id'])
+                return h.reply(200,{'ok':True})
             if method=='POST' and endpoint=='admin/user':
                 uid=str(data.get('id',''));role=data.get('role','filho')
                 if role not in ('admin','filho'):raise ValueError('Perfil inválido.')
@@ -78,7 +238,7 @@ def handle(h,method,path,connect,digest):
                     if uid==user['id']:raise ValueError('Não é possível alterar seu próprio acesso aqui.')
                     active=data.get('active')
                     if not isinstance(active,bool):raise ValueError('Acesso inválido.')
-                    cur=db.execute('UPDATE users SET role=?,active=? WHERE id=?',(stored_role,int(active),uid))
+                    cur=db.execute('UPDATE users SET role=?,active=? WHERE id=? AND removed_at IS NULL',(stored_role,int(active),uid))
                     if not cur.rowcount:raise ValueError('Pessoa não encontrada.')
                     db.execute('DELETE FROM sessions WHERE user_id=?',(uid,))
                 else:
@@ -94,9 +254,22 @@ def handle(h,method,path,connect,digest):
             if method=='POST' and endpoint=='admin/payment':
                 uid=str(data.get('id',''));month=month_value(data.get('month',''));status=data.get('status');amount=data.get('amount')
                 target=db.execute('SELECT role FROM users WHERE id=?',(uid,)).fetchone()
-                if not target or target['role']=='admin' or status not in ('paid','pending') or amount not in (50,100):raise ValueError('Pagamento inválido.')
-                db.execute('INSERT INTO contributions VALUES(?,?,?,?,?,?) ON CONFLICT(user_id,month) DO UPDATE SET status=excluded.status,amount=excluded.amount,updated=excluded.updated,reviewed_by=excluded.reviewed_by',
+                if not target or target['role']=='admin' or status not in ('paid','pending'):raise ValueError('Pagamento inválido.')
+                if amount != 100:
+                    old=db.execute('SELECT amount FROM contributions WHERE user_id=? AND month=?',(uid,month)).fetchone()
+                    if status!='pending' or amount!=50 or not old or old['amount']!=50:raise ValueError('A contribuição é de R$ 100.')
+                if status=='pending':
+                    previous=db.execute('SELECT status,reviewed_by FROM contributions WHERE user_id=? AND month=?',(uid,month)).fetchone()
+                    if previous and previous['status']=='paid' and previous['reviewed_by']!=user['id']:
+                        return h.reply(403,{'error':'Somente quem confirmou pode desfazer esta confirmação.'})
+                db.execute('INSERT INTO contributions(user_id,month,status,amount,updated,reviewed_by) VALUES(?,?,?,?,?,?) ON CONFLICT(user_id,month) DO UPDATE SET status=excluded.status,amount=excluded.amount,updated=excluded.updated,reviewed_by=excluded.reviewed_by',
                   (uid,month,status,amount,int(time.time()),user['id']))
+                paid_date=data.get('paidDate') if status=='paid' else None
+                if paid_date:
+                    from datetime import date
+                    try: date.fromisoformat(paid_date)
+                    except (ValueError,TypeError):raise ValueError('Data de pagamento inválida.')
+                db.execute('UPDATE contributions SET paid_date=?,source=?,bank_ref=NULL WHERE user_id=? AND month=?',(paid_date,'manual' if status=='paid' else None,uid,month))
                 audit(db,user['id'],'payment_'+status,uid+':'+month)
                 return h.reply(200,{'ok':True})
             if method=='POST' and endpoint=='admin/pix':

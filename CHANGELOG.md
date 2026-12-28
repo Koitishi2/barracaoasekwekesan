@@ -1,5 +1,45 @@
 # Histórico de versões
 
+## 0.0.62 — Atualizações via GitHub Releases
+
+- Android consulta a Release estável pública e baixa o APK dentro do aplicativo.
+- Valida SHA-256, identidade do pacote, versão e assinatura antes de oferecer a instalação.
+- A instalação continua exigindo confirmação e autorização do Android.
+- O painel web e o app web passam a apontar o download Android para o GitHub.
+- Incluído publicador de Releases e documentação do fluxo sem envio do APK ao VPS.
+
+## 0.0.61 — Download interno
+
+- Restaurada a barra de progresso do APK com download em armazenamento privado e verificação antes da instalação.
+- Nesta versão a origem ainda é o servidor de cantos.
+
+## 0.0.60 — Grupos e sincronização
+
+- Aprendizagem inclui Pombagira e os demais grupos cadastrados, com dois pontos destacados e acesso aos restantes.
+- Recalculados tempos estimados de “Dói, dói, dói” a partir do áudio. A sincronização e a letra ainda precisam de revisão humana.
+
+## 0.0.59 — Painel e exercícios
+
+- Página principal volta a servir o painel administrativo e mantém o link para o app web.
+- Exercício usa o player visual de aprendizagem, alternativas em cartões e resultado animado com XP.
+
+## 0.0.58 — Player de aprendizagem
+
+- Aba Pontos removida da navegação. Aprender concentra os estudos com player visual e letra sincronizada.
+
+## 0.0.52 a 0.0.57 — Evolução da plataforma
+
+- Foram trabalhados login inicial, recuperação por SMS, painel de mensalidades, paridade Android/web e aprendizagem com conquistas.
+- O histórico detalhado disponível está em docs e nos registros anteriores. As funcionalidades dependentes de serviço externo exigem configuração no servidor.
+
+
+## 0.0.51 — Android e web sincronizados
+
+- Interface web gerada a partir dos recursos compartilhados do Android.
+- Atualizações do aplicativo web com manifesto, cache versionado e recarga.
+- Backup web compatível com o formato criptografado do Android e leitura do backup web anterior.
+- Processo único de build e publicação com validação de versões, checksums e rollback.
+
 ## Android e web 0.0.43 — cartela mensal
 
 - Área de contribuições disponível após login no APK e no app web, com valores de R$ 100 e R$ 50.
@@ -147,3 +187,18 @@ A branch original descrita no relato não estava disponível no GitHub. Esta ver
 - Compilação debug/release, navegação, sequência completa, medidor, aviso de senha e fluidez foram verificados no Samsung SM-S918B. APK 0.0.34 publicado no VPS e confirmado por GET HTTPS.
 - A verificação de publicação usa GET em vez de HEAD porque o servidor responde HTTP 501 a HEAD.
 - O som de guia é sintetizado. A sequência e o equilíbrio de frequências foram ajustados e a reprodução foi verificada, mas os vídeos de referência incorporados não puderam ser escutados neste ambiente. O timbre deve ser comparado com um ogã antes de ser tratado como referência musical definitiva.
+
+## 0.0.49
+- Aba Vencimentos com data por pessoa e mês, controle automático ou manual e prazo padrão.
+- Testes de permissões, isolamento de pessoas e histórico de vencimentos.
+
+## 0.0.50
+- Fluxo de abertura, autenticação e acesso ao aplicativo com validação da sessão salva.
+- Abas Pontos e Mensalidade; Toques removido da navegação web e do painel inicial.
+- Testes USB de login válido e inválido, navegação e correção da identificação da conta.
+
+- Auditoria web 0.0.50: fluxo de cadastro, login, saída, navegação e vencimento validados em servidor local isolado. Textos de acesso alinhados ao APK.
+
+## 0.0.55 — Aprendizagem
+
+Trilha de pontos, XP, conquistas, ranking semanal e gestão compartilhados entre Android e web. Regras em docs/APRENDIZAGEM.md.

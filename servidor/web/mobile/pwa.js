@@ -8,18 +8,18 @@
   let promptEvent = null;
   const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const isAndroid = /Android/i.test(navigator.userAgent);
-  if (isAndroid && apk) {
+  if (apk) {
     apk.hidden = false;
-    fetch('/updates/latest.json', { cache: 'no-store' }).then(response => {
-      if (!response.ok) throw new Error('Manifesto do APK indisponível.');
-      return response.json();
-    }).then(release => {
-      const target = new URL(release.apkUrl, location.origin);
-      if (target.origin !== location.origin || !target.pathname.startsWith('/updates/')) throw new Error('Endereço do APK inválido.');
-      apk.href = target.pathname;
-      apk.download = target.pathname.split('/').pop();
-      apk.textContent = 'Baixar APK para Android · v' + release.versionName;
-    }).catch(() => { apk.href = '/'; apk.textContent = 'Ver download do APK Android'; });
+    const base='https://github.com/Koitishi2/barracaoasekwekesan/releases';
+    apk.href=base+'/latest';apk.removeAttribute('download');
+    fetch('https://api.github.com/repos/Koitishi2/barracaoasekwekesan/releases/latest',{cache:'no-store'})
+      .then(r=>{if(!r.ok)throw Error('release');return r.json()})
+      .then(r=>{
+        const m=/^android-v(0\.0\.[0-9]+)$/.exec(r.tag_name||'');if(!m||r.draft||r.prerelease)throw Error('tag');
+        const name='ase-kwe-kesan-'+m[1]+'.apk',url=base+'/download/'+r.tag_name+'/'+name;
+        if(!r.assets.some(a=>a.name===name&&a.browser_download_url===url))throw Error('asset');
+        apk.href=url;apk.textContent='Baixar APK para Android · v'+m[1];
+      }).catch(()=>{apk.textContent='Consultar APK no GitHub'});
   }
   if (standalone()) button?.setAttribute('hidden', '');
   window.addEventListener('beforeinstallprompt', event => { event.preventDefault(); promptEvent = event; if (button) button.hidden = false; });

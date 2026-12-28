@@ -2,6 +2,7 @@
 import hashlib, json, secrets, time, uuid, unicodedata
 from datetime import datetime, timedelta, timezone
 from urllib.parse import parse_qs, urlsplit
+import listening
 
 # São Paulo não observa horário de verão desde 2019.
 LOCAL = timezone(timedelta(hours=-3))
@@ -38,6 +39,7 @@ BADGES = (
 )
 
 def initialize(db):
+    listening.initialize(db)
     db.executescript("""
     CREATE TABLE IF NOT EXISTS learning_events(
       user_id TEXT NOT NULL REFERENCES users(id), kind TEXT NOT NULL,
@@ -89,13 +91,26 @@ def stats(db, uid):
     weekly=db.execute("SELECT count(*) FROM learning_events WHERE user_id=? AND kind='week' AND week=?",(uid,week)).fetchone()[0]
     values=dict(counts,week=weekly)
     badges=[{"id":i,"title":t,"description":d,"earned":values.get(k,0)>=n,"value":min(values.get(k,0),n),"target":n} for i,t,d,k,n in BADGES]
-    xp=db.execute("SELECT coalesce(sum(xp),0) FROM learning_events WHERE user_id=?",(uid,)).fetchone()[0]
-    return {"xp":xp,"level":1+xp//100,"learned":counts.get("learn",0),"recorded":counts.get("record",0),"weekly":weekly,"badges":badges}
+    listen=listening.totals(db,uid,week)
+    peak=max((x["count"] for x in listen["listenedSongs"]),default=0)
+    for target in listening.MILESTONES:
+        badges.append({"id":"listen"+str(target),"title":"Ouvinte · "+str(target),
+            "description":"Ouça o mesmo ponto completo "+str(target)+" vezes.",
+            "earned":peak>=target,"value":min(peak,target),"target":target})
+    xp=db.execute("SELECT coalesce(sum(xp),0) FROM learning_events WHERE user_id=?",(uid,)).fetchone()[0]+listen["listenXp"]
+    weekly_xp=db.execute("SELECT coalesce(sum(xp),0) FROM learning_events WHERE user_id=? AND week=?",(uid,week)).fetchone()[0]+listen["weeklyListenXp"]
+    return {**listen,"weeklyXp":weekly_xp,"xp":xp,"level":1+xp//100,"learned":counts.get("learn",0),"recorded":counts.get("record",0),"weekly":weekly,"badges":badges}
 
 def public_profile(db, row):
     s=stats(db,row["id"])
+    badges=[b for b in s["badges"] if b["earned"] and not b["id"].startswith("listen")]
+    for song in s["listenedSongs"]:
+        for target in listening.MILESTONES:
+            if song["count"]>=target:
+                badges.append({"id":"listen-"+song["id"]+"-"+str(target),"title":song["title"]+" · "+str(target)+" escutas",
+                    "description":"Escutas completas","earned":True,"value":target,"target":target})
     return {"id":row["id"],"name":row["name"],"level":s["level"],"weekly":s["weekly"],
-            "badges":[b for b in s["badges"] if b["earned"]]}
+            "weeklyListens":s["weeklyListens"],"weeklyXp":s["weeklyXp"],"badges":badges}
 
 def handle(h, method, path, connect):
     user=h.require()
@@ -110,6 +125,12 @@ def handle(h, method, path, connect):
             if not isinstance(data,dict):raise ValueError("Dados inválidos.")
         with connect(h.server.root) as db:
             day,week=dates()
+            if method=="POST" and path.startswith("/api/learning/listen/"):
+                return listening.handle(db,uid,path,data,day,week,h.reply)
+            def committed_reply(status,body):
+                if 200<=status<300:db.commit()
+                else:db.rollback()
+                return h.reply(status,body)
             if method=="GET" and path=="/api/learning/home":
                 songs=catalog(db)
                 progress={r["song_id"]:{"passes":r["passes"],"due":r["due"]} for r in db.execute("SELECT * FROM learning_progress WHERE user_id=?",(uid,))}
@@ -120,34 +141,34 @@ def handle(h, method, path, connect):
                     s["unlocked"]=True
                     s["stage"]=1+i//2
                 ranks=[public_profile(db,r) for r in db.execute("SELECT id,name FROM users WHERE active=1 AND login IS NOT NULL AND role!='temporary'")]
-                ranks=sorted((r for r in ranks if r["weekly"]>0),key=lambda r:(-r["weekly"],r["name"].casefold()))[:20]
-                return h.reply(200,{"songs":selected,"groups":groups,"stats":stats(db,uid),"ranking":ranks,"role":user["role"],"week":week})
+                ranks=sorted((r for r in ranks if (r["weekly"]>0 or r["weeklyListens"]>0)),key=lambda r:(-r["weeklyXp"],-r["weekly"],-r["weeklyListens"],r["name"].casefold()))[:20]
+                return committed_reply(200,{"songs":selected,"groups":groups,"stats":stats(db,uid),"ranking":ranks,"role":user["role"],"week":week})
             if method=="GET" and path=="/api/learning/profile":
                 target=parse_qs(urlsplit(h.path).query).get("id",[""])[0]
                 row=db.execute("SELECT id,name FROM users WHERE id=? AND active=1 AND login IS NOT NULL",(target,)).fetchone()
-                if not row:return h.reply(404,{"error":"Perfil não encontrado."})
-                return h.reply(200,public_profile(db,row))
+                if not row:return committed_reply(404,{"error":"Perfil não encontrado."})
+                return committed_reply(200,public_profile(db,row))
             if method=="GET" and path=="/api/learning/admin":
                 people=[dict(public_profile(db,r),stats=stats(db,r["id"])) for r in db.execute("SELECT id,name FROM users WHERE active=1 AND login IS NOT NULL")]
-                return h.reply(200,{"people":people,"rules":stats(db,uid)["badges"]})
+                return committed_reply(200,{"people":people,"rules":stats(db,uid)["badges"]})
             if method=="POST" and path=="/api/learning/record":
                 rid=data.get("id","")
                 if not isinstance(rid,str) or len(rid)!=32 or any(c not in "0123456789abcdef" for c in rid):
                     raise ValueError("Identificador de gravação inválido.")
                 db.execute("BEGIN IMMEDIATE")
                 awarded=recorded(db,uid,rid)
-                return h.reply(200,{"xpAwarded":awarded,"stats":stats(db,uid)})
+                return committed_reply(200,{"xpAwarded":awarded,"stats":stats(db,uid)})
             if method=="POST" and path=="/api/learning/start":
                 song=next((s for s in catalog(db) if s["id"]==data.get("songId")),None)
-                if not song:return h.reply(404,{"error":"Ponto não encontrado."})
+                if not song:return committed_reply(404,{"error":"Ponto não encontrado."})
                 selected={s["id"] for g in learning_groups(catalog(db)) for s in g["songs"]+g["more"]}
                 if song["id"] not in selected:
-                    return h.reply(403,{"error":"Este ponto ainda não está disponível na aprendizagem."})
+                    return committed_reply(403,{"error":"Este ponto ainda não está disponível na aprendizagem."})
                 db.execute("BEGIN IMMEDIATE")
                 now=int(time.time())
                 db.execute("DELETE FROM learning_challenges WHERE expires<?",(now,))
                 n=db.execute("SELECT count(*) FROM learning_challenges WHERE user_id=? AND created>?",(uid,now-3600)).fetchone()[0]
-                if n>=40:return h.reply(429,{"error":"Limite de exercícios atingido. Tente mais tarde."})
+                if n>=40:return committed_reply(429,{"error":"Limite de exercícios atingido. Tente mais tarde."})
                 rng=secrets.SystemRandom()
                 cats=sorted(set(["Exu","Pombagira","Preto Velho","Ritos","Orixá","Vodum","Outros"]+[song["category"]]))
                 titles=sorted(set(s["title"] for s in catalog(db) if s["title"]!=song["title"]))
@@ -163,20 +184,20 @@ def handle(h, method, path, connect):
                 token=secrets.token_urlsafe(32)
                 db.execute("INSERT INTO learning_challenges VALUES(?,?,?,?,?,?)",
                     (hashlib.sha256(token.encode()).hexdigest(),uid,song["id"],json.dumps(questions),now+600,now))
-                return h.reply(200,{"token":token,"song":song,"questions":[{"prompt":q["prompt"],"options":q["options"]} for q in questions]})
+                return committed_reply(200,{"token":token,"song":song,"questions":[{"prompt":q["prompt"],"options":q["options"]} for q in questions]})
             if method=="POST" and path=="/api/learning/complete":
                 token=data.get("token","")
                 if not isinstance(token,str) or len(token)>100:raise ValueError("Exercício inválido.")
                 key=hashlib.sha256(token.encode()).hexdigest()
                 db.execute("BEGIN IMMEDIATE")
                 c=db.execute("SELECT * FROM learning_challenges WHERE token=? AND user_id=? AND expires>=?",(key,uid,int(time.time()))).fetchone()
-                if not c:return h.reply(409,{"error":"Exercício expirado ou já concluído."})
+                if not c:return committed_reply(409,{"error":"Exercício expirado ou já concluído."})
                 qs=json.loads(c["questions"]);answers=data.get("answers")
                 if not isinstance(answers,list) or len(answers)!=len(qs) or any(type(a)!=int or not 0<=a<len(q["options"]) for a,q in zip(answers,qs)):
                     raise ValueError("Respostas inválidas.")
                 db.execute("DELETE FROM learning_challenges WHERE token=?",(key,))
                 if not db.execute("SELECT 1 FROM songs WHERE id=? AND active=1",(c["song_id"],)).fetchone():
-                    return h.reply(404,{"error":"Ponto removido."})
+                    return committed_reply(404,{"error":"Ponto removido."})
                 correct=sum(a==q["answer"] for a,q in zip(answers,qs)); xp=0
                 if correct==len(qs):
                     old=db.execute("SELECT * FROM learning_progress WHERE user_id=? AND song_id=?",(uid,c["song_id"])).fetchone()
@@ -192,7 +213,7 @@ def handle(h, method, path, connect):
                         due=(today+timedelta(days=[1,3,7,14][min(passes-1,3)])).isoformat()
                         db.execute("INSERT OR REPLACE INTO learning_progress VALUES(?,?,?,?)",(uid,c["song_id"],passes,due))
                     add_event(db,uid,"week",c["song_id"]+":"+week,0)
-                return h.reply(200,{"correct":correct,"total":len(qs),"xp":xp,"stats":stats(db,uid)})
+                return committed_reply(200,{"correct":correct,"total":len(qs),"xp":xp,"stats":stats(db,uid)})
         return h.reply(404,{"error":"Rota não encontrada."})
     except (ValueError,TypeError,KeyError,json.JSONDecodeError) as e:
         return h.reply(400,{"error":str(e)})

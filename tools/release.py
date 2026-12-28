@@ -70,6 +70,7 @@ def main():
     run([sys.executable,"-m","unittest","discover","-s","servidor/tests"],cwd=ROOT)
     run(["node","tests/update-notice.test.cjs"],cwd=ROOT)
     run(["node","tests/portable-backup.test.cjs"],cwd=ROOT)
+    run(["node","tests/listening.test.cjs"],cwd=ROOT)
     gradle=ROOT/"android"/("gradlew.bat" if os.name=="nt" else "gradlew")
     run([gradle,":app:assembleRelease"],cwd=ROOT/"android")
     apk=ROOT/"android/app/build/outputs/apk/release/app-release.apk"
@@ -82,7 +83,7 @@ def main():
         raise RuntimeError("Pacote já existe. Confira "+str(package)+" antes de repetir.")
     package.mkdir()
     shutil.copy2(apk,package/("ase-kwe-kesan-"+name+".apk"))
-    for f in ("server.py","contributions.py","recovery.py","learning.py"):
+    for f in ("server.py","contributions.py","recovery.py","learning.py","listening.py"):
         shutil.copy2(ROOT/"servidor"/f,package/f)
     shutil.copytree(ROOT/"servidor/web",package/"web")
     (package/"publicar.sh").write_bytes((ROOT/"servidor/deploy/publicar-sincronizado.sh").read_bytes().replace(b"\r\n",b"\n"))

@@ -22,7 +22,7 @@
  window.learningHome=main=>{
   const root=shell(main,'<section class="learn-hero"><div><div class="learn-kicker">ESCOLA DO BARRACÃO</div><h1>Aprenda os pontos</h1><p>Escute, pratique e avance no repertório da casa.</p><button class="learn-primary" data-go="learning">Continuar aprendizagem →</button></div>'+art+'</section><div id="learnHomeStats" class="learn-card"><p>Carregando seu progresso…</p></div><h2 class="learn-heading">Explore o barracão</h2><div class="learn-grid">'+[['learning','♪','Aprender','Ouvir e acompanhar as letras'],['recordings','●','Gravar','Registrar e compartilhar'],['contributions','◇','Mensalidade','Acompanhar contribuições'],['more','☰','Mais recursos','Acervo, calendário e ajustes']].map(([p,i,t,d])=>'<button class="learn-tile" data-go="'+p+'"><span>'+i+'</span><b>'+t+'</b><small>'+d+'</small></button>').join('')+'</div>');
   bind(root,()=>{});
-  flush().then(()=>api('home')).then(d=>{data=d;const box=root.querySelector('#learnHomeStats');if(box)box.innerHTML=summary(d.stats)+'<p>'+d.stats.learned+' pontos aprendidos · '+d.stats.weekly+' nesta semana</p>'}).catch(()=>{const box=root.querySelector('#learnHomeStats');if(box)box.innerHTML='<p>Entre na conta para acompanhar seu progresso.</p>'});
+  flush().then(()=>api('home')).then(d=>{data=d;const box=root.querySelector('#learnHomeStats');if(box)box.innerHTML=summary(d.stats)+'<p>'+d.stats.learned+' pontos aprendidos · '+d.stats.weekly+' nesta semana · '+d.stats.weeklyListens+' escutas nesta semana</p>'}).catch(()=>{const box=root.querySelector('#learnHomeStats');if(box)box.innerHTML='<p>Entre na conta para acompanhar seu progresso.</p>'});
  };
  window.learningMore=main=>{
   const root=shell(main,'<h1 class="learn-heading">Mais recursos</h1><div class="learn-grid">'+[['calendar','▦','Calendário','Agenda da casa'],['library','▤','Acervo','Textos e estudos'],['contributions','◇','Mensalidade','Contribuições e gestão'],['updates','↓','Atualizações','Versão do aplicativo'],['learning','★','Aprendizagem','Trilhas e conquistas']].map(([p,i,t,d])=>'<button class="learn-tile" data-go="'+p+'"><span>'+i+'</span><b>'+t+'</b><small>'+d+'</small></button>').join('')+'</div>');bind(root,()=>{});
@@ -37,8 +37,8 @@
    if(tab==='Trilha'){
     const songCard=s=>'<article class="learn-step"><span class="learn-number">'+(s.progress?'✓':'♪')+'</span><div><b>'+esc(s.title)+'</b><small>'+esc(s.singer)+(s.progress?' · Revisão em '+esc(s.progress.due):' · Novo')+'</small></div>'+btn(s.progress?'Revisar':'Estudar','study','data-id="'+esc(s.id)+'"')+'</article>';
     c.innerHTML='<section class="learn-card">'+summary(data.stats)+'<p>Escolha um grupo para estudar seus pontos. Cada ponto aprendido vale 20 XP.</p></section><h2 class="learn-heading">Grupos de aprendizagem</h2><div class="learn-groups">'+(data.groups||[]).map(g=>'<section class="learn-card"><h2>'+esc(g.name)+'</h2>'+g.songs.map(songCard).join('')+Array.from({length:2-g.songs.length},()=>'<p class="learn-coming">Em breve · próximo ponto</p>').join('')+((g.more||[]).length?'<details class="learn-more"><summary>Mais pontos ('+g.more.length+')</summary>'+g.more.map(songCard).join('')+'</details>':'')+'</section>').join('')+'</div>';
-   }else if(tab==='Conquistas')c.innerHTML='<section class="learn-card"><h2>Suas conquistas</h2><p>Aprender vale 20 XP, salvar uma gravação vale 15 XP e compartilhar vale 5 XP. Até 3 gravações e 3 compartilhamentos pontuam por dia. Revisões valem 5 XP quando estiverem previstas.</p>'+cards(data.stats.badges)+'<button class="learn-primary" data-go="recordings">Gravar um ponto</button></section>';
-   else if(tab==='Ranking')c.innerHTML='<section class="learn-card"><h2>Mais pontos aprendidos na semana</h2><p>Semana iniciada em '+esc(data.week)+'. Cada ponto conta uma vez por semana.</p>'+(data.ranking.map((r,i)=>'<article class="learn-step"><span class="learn-number">'+(i+1)+'</span><div><b>'+esc(r.name)+'</b><small>'+r.weekly+' pontos · Nível '+r.level+'</small></div>'+btn('Perfil','profile','data-id="'+esc(r.id)+'"')+'</article>').join('')||'<p>Ainda não há pontos aprendidos nesta semana.</p>')+'</section>';
+   }else if(tab==='Conquistas')c.innerHTML='<section class="learn-card"><h2>Suas conquistas</h2><p>Cada escuta completa validada vale 2 XP. As insígnias marcam 10, 50 e 100 escutas do mesmo ponto. Aprender vale 20 XP, salvar uma gravação vale 15 XP e compartilhar vale 5 XP. Até 3 gravações e 3 compartilhamentos pontuam por dia. Revisões valem 5 XP quando estiverem previstas.</p>'+cards(data.stats.badges)+'<h2>Escutas por ponto</h2>'+((data.stats.listenedSongs||[]).map(s=>'<article class="learn-step"><span class="learn-number">'+(s.count>=10?'★':'♪')+'</span><div><b>'+esc(s.title)+'</b><small>'+s.count+' escutas completas · '+(s.count>=100?'Insígnia 100':s.count>=50?'Insígnia 50 · próxima 100':s.count>=10?'Insígnia 10 · próxima 50':'Próxima insígnia 10')+'</small></div></article>').join('')||'<p>Nenhuma escuta completa ainda.</p>')+'<button class="learn-primary" data-go="recordings">Gravar um ponto</button></section>';
+   else if(tab==='Ranking')c.innerHTML='<section class="learn-card"><h2>Participação da semana</h2><p>Semana iniciada em '+esc(data.week)+'. Classificação por XP da semana, com pontos aprendidos e escutas completas.</p>'+(data.ranking.map((r,i)=>'<article class="learn-step"><span class="learn-number">'+(i+1)+'</span><div><b>'+esc(r.name)+'</b><small>'+r.weekly+' aprendidos · '+r.weeklyListens+' escutas · '+r.weeklyXp+' XP · Nível '+r.level+'</small></div>'+btn('Perfil','profile','data-id="'+esc(r.id)+'"')+'</article>').join('')||'<p>Ainda não há pontos aprendidos nesta semana.</p>')+'</section>';
    else if(tab==='Perfil')c.innerHTML='<section class="learn-card"><h2>Meu perfil</h2>'+summary(data.stats)+cards(data.stats.badges.filter(b=>b.earned))+'</section>';
    else if(tab==='Gestão'){c.innerHTML='<p>Carregando gestão…</p>';api('admin').then(a=>{if(!c.isConnected)return;c.innerHTML='<section class="learn-card"><h2>Gestão de conquistas</h2>'+cards(a.rules.map(b=>({...b,earned:false,value:0})))+(!window.ContributionsBridge?'<p><a class="learn-btn" href="/gestao/">Abrir painel completo do servidor</a></p>':'')+'</section><section class="learn-card"><h2>Aprendizes</h2>'+a.people.map(p=>'<article class="learn-step"><div><b>'+esc(p.name)+'</b><small>'+p.stats.learned+' aprendidos · '+p.stats.xp+' XP</small></div>'+btn('Perfil','profile','data-id="'+esc(p.id)+'"')+'</article>').join('')+'</section>'}).catch(e=>{c.textContent=e.message})}
   }
@@ -74,7 +74,43 @@
    if(act==='back'){root.querySelectorAll('audio').forEach(a=>a.pause());load();}
    if(act==='study')study(b.dataset.id);
    if(act==='start')start(b.dataset.id);
-   if(act==='profile'){try{const p=await api('profile?id='+encodeURIComponent(b.dataset.id));root.innerHTML='<section class="learn-card"><div class="learn-kicker">PERFIL DE APRENDIZ</div><h1>'+esc(p.name)+'</h1><p>Nível '+p.level+' · '+p.weekly+' pontos nesta semana</p>'+cards(p.badges)+btn('Voltar','back')+'</section>'}catch(e){error(root,e,()=>load())}}
+   if(act==='profile'){try{const p=await api('profile?id='+encodeURIComponent(b.dataset.id));root.innerHTML='<section class="learn-card"><div class="learn-kicker">PERFIL DE APRENDIZ</div><h1>'+esc(p.name)+'</h1><p>Nível '+p.level+' · '+p.weekly+' aprendidos · '+p.weeklyListens+' escutas · '+p.weeklyXp+' XP nesta semana</p>'+cards(p.badges)+btn('Voltar','back')+'</section>'}catch(e){error(root,e,()=>load())}}
   });load();
  };
 })();
+
+/* Track authenticated catalog playback. The server verifies elapsed time and unique coverage. */
+window.LessonListening={attach(player,songId){
+ if(!player||!songId||!window.contributionApi)return;
+ let token=null, chain=Promise.resolve(), seeking=false, ending=false, lastTick=0;
+ const api=(path,body)=>window.contributionApi('/api/learning/listen/'+path,body);
+ const enqueue=fn=>{chain=chain.then(fn).catch(()=>{token=null})};
+ const ready=()=>window.CloudSync?.configured();
+ const start=()=>{if(!ready())return;enqueue(async()=>{if(!token){const r=await api('start',{songId});token=r.token;ending=false}})};
+ const tick=(options={})=>{
+  if(!ready()||!Number.isFinite(player.currentTime))return;
+  const position=player.currentTime, playing=!player.paused, payload={position,playing,...options};
+  enqueue(async()=>{
+   if(!token)return;
+   const r=await api('tick',{token,...payload});
+   if(r.completed){
+    token=null;ending=true;
+    const n=document.createElement('div');n.className='learn-toast';n.setAttribute('role','status');
+    n.textContent='Escuta concluída · '+r.songCount+' vez(es) neste ponto'+(r.xp?' · +'+r.xp+' XP':'');
+    document.body.append(n);setTimeout(()=>n.remove(),4500);
+   }
+  });
+ };
+ player.addEventListener('playing',()=>{start();lastTick=Date.now();tick({seek:true})});
+ player.addEventListener('pause',()=>{if(!player.ended)tick()});
+ player.addEventListener('seeking',()=>{seeking=true});
+ player.addEventListener('seeked',()=>{seeking=false;if(ending&&player.currentTime<2&&!player.paused)start();tick({seek:true})});
+ player.addEventListener('ended',()=>tick({ended:true,playing:false}));
+ player.addEventListener('timeupdate',()=>{
+  if(seeking||player.paused)return;
+  if(player.loop&&Number.isFinite(player.duration)&&player.currentTime>=player.duration-.3&&!ending){
+   ending=true;tick({ended:true,playing:false});return;
+  }
+  if(Date.now()-lastTick>=8000){lastTick=Date.now();tick()}
+ });
+}};

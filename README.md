@@ -2,7 +2,7 @@
 
 Aplicativo Android e versão web instalável para organizar cantos, gravar e ouvir áudio, acompanhar letras em karaokê e estudar toques de atabaque.
 
-## Versão do código · 0.0.63
+## Versão do código · 0.0.64
 
 Android e aplicativo web usam a mesma versão definida em `android/app/build.gradle`.
 A versão Android publicada está em [GitHub Releases](https://github.com/Koitishi2/barracaoasekwekesan/releases/latest). A versão web publicada pode ser consultada no [manifesto web](https://cantos.umaamigaarquiteta.cloud/mobile/release.json).
@@ -14,6 +14,12 @@ A revisão de “Dói, dói, dói” no catálogo foi atualizada com tempos por 
 ## Player no celular
 
 O player de aprendizagem aproveita a largura disponível em telas de até 600 px, respeitando as áreas seguras. Validado em 320 e 393 px.
+
+## Escutas e conquistas
+
+Cada escuta completa validada vale 2 XP. O perfil mostra contagens por ponto e insígnias de 10, 50 e 100 escutas do mesmo ponto. A classificação semanal inclui XP, pontos aprendidos e escutas. A validação requer conexão e conta autenticada.
+
+Para preparar somente a API e a web para a VPS, execute `python tools/stage_web_api.py` e use o arquivo BAT gerado. O APK permanece no GitHub Releases.
 
 ## Baixar
 

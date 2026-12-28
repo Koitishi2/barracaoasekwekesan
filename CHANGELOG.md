@@ -4,6 +4,12 @@
 
 - Revisão de texto e tempos de “Dói, dói, dói” no servidor. Tempos estimados por reconhecimento de áudio, sujeitos a revisão auditiva.
 
+## 0.0.64 — Escutas e catálogo
+
+- Acrescentadas escutas completas com 2 XP, insígnias por ponto em 10, 50 e 100 escutas e classificação semanal.
+- Revisados os tempos do catálogo ativo e adicionada transcrição ao canto sem versos. A revisão auditiva humana continua necessária para trechos incertos.
+- Incluídos testes de cobertura, repetição, autorização e reprodução. Preparação de publicação web/API sem APK na VPS.
+
 ## 0.0.63 — Player adaptado ao celular
 
 - Ampliada a largura do player de aprendizagem em Android e web, com margens menores e texto responsivo.

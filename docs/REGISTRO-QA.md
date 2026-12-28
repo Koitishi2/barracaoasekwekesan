@@ -204,3 +204,9 @@ Na 0.0.33, o `WebView` era explicitamente configurado com `LAYER_TYPE_SOFTWARE`.
 - Comparados dois modelos locais de reconhecimento. A abertura foi revista e os tempos foram estimados com âncoras por palavra.
 - Validador da API aceitou os 22 versos. PATCH administrativo retornou revisão 4, confirmada por consulta pública.
 - A precisão dos versos e das palavras ainda depende de revisão auditiva humana.
+
+### 0.0.64 — Catálogo e escutas
+
+- 16 áudios ativos baixados da biblioteca autorizada e conferidos por SHA-256. Após a revisão, 16 de 16 cantos tinham versos e os hashes dos áudios permaneceram iguais.
+- Um canto sem versos recebeu transcrição automática. Os outros conservaram o texto e receberam ajustes de tempo quando houve correspondência suficiente. 145 versos ficaram para revisão auditiva; tempos automáticos são estimativas.
+- Testes cobrem escuta integral, saltos, isolamento de conta, repetição, XP e insígnia. O servidor exige cobertura mínima de 95% e tempo compatível. Escutas offline não pontuam sem conexão.

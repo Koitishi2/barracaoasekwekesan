@@ -13,3 +13,7 @@ O APK e /mobile/ usam os mesmos arquivos de interface e a mesma API. A página i
 - O ranking semanal conta pontos distintos aprendidos. Perfis de outros membros mostram nome, nível e conquistas. A aba Gestão é restrita a administradores.
 
 Os exercícios atuais verificam nome e grupo do ponto. Eles não avaliam a fidelidade musical da execução. Repertório e classificações vêm do catálogo existente.
+
+## Escutas completas
+
+A reprodução de cantos publicados envia intervalos ao servidor enquanto a conta está conectada. O servidor exige cobertura de pelo menos 95%, duração compatível e término da reprodução. Cada escuta validada vale 2 XP. As insígnias de 10, 50 e 100 contam escutas do mesmo ponto. O ranking semanal mostra XP, aprendizados e escutas. Saltos não contam como áudio ouvido. A validação não comprova que a pessoa prestou atenção.

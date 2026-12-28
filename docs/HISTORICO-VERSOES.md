@@ -1,5 +1,10 @@
 # Histórico de versões
 
+## 0.0.64 — Escutas e catálogo
+
+- XP por escuta completa, insígnias por ponto e classificação semanal.
+- Revisão automática de sincronização do catálogo, com trechos incertos pendentes de conferência auditiva.
+
 ## 0.0.63 — Player adaptado ao celular
 
 - Ampliada a largura do player de aprendizagem em Android e web. Testado em 320 e 393 px.

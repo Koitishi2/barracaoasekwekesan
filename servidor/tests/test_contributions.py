@@ -81,4 +81,24 @@ class ContributionsTest(unittest.TestCase):
   history=self.call('/api/contributions/admin/history?id='+a['id']+'&year=2026',self.admin)[1]
   self.assertTrue(history['deadlines'][month]['overdue'])
 
+
+
+ def test_update_committed_before_response(self):
+  from types import SimpleNamespace
+  _,member=self.call('/api/register',data={'name':'Teste transação','login':'teste.transacao','password':'senha-teste-12345'})
+  uid=member['id'];payload=json.dumps({'id':uid,'role':'filho','active':False}).encode()
+  case=self
+  class Request:
+   server=SimpleNamespace(root=case.root)
+   path='/api/contributions/admin/user'
+   def require(self):return {'id':'admin','role':'admin','name':'Administrador'}
+   def length(self,maximum):return len(payload)
+   def read_exact(self,n):return payload
+   def reply(self,status,body):
+    with server.connect(case.root) as db:
+     active=db.execute('SELECT active FROM users WHERE id=?',(uid,)).fetchone()['active']
+    case.assertEqual(active,0)
+    return status,body
+  self.assertEqual(contributions.handle(Request(),'POST',Request.path,server.connect,server.digest)[0],200)
+
 if __name__=='__main__':unittest.main()

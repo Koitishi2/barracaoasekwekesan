@@ -2,7 +2,7 @@
 
 Aplicativo Android e versão web instalável para organizar cantos, gravar e ouvir áudio, acompanhar letras em karaokê e estudar toques de atabaque.
 
-## Versão do código · 0.0.62
+## Versão do código · 0.0.63
 
 Android e aplicativo web usam a mesma versão definida em `android/app/build.gradle`.
 A versão Android publicada está em [GitHub Releases](https://github.com/Koitishi2/barracaoasekwekesan/releases/latest). A versão web publicada pode ser consultada no [manifesto web](https://cantos.umaamigaarquiteta.cloud/mobile/release.json).
@@ -10,6 +10,10 @@ A versão Android publicada está em [GitHub Releases](https://github.com/Koitis
 ## Revisão do acervo
 
 A revisão de “Dói, dói, dói” no catálogo foi atualizada com tempos por palavra estimados a partir do áudio. Os versos ainda devem ser conferidos pela casa. Essa revisão fica no servidor e não exige novo APK.
+
+## Player no celular
+
+O player de aprendizagem aproveita a largura disponível em telas de até 600 px, respeitando as áreas seguras. Validado em 320 e 393 px.
 
 ## Baixar
 

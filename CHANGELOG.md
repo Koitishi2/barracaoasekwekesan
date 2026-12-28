@@ -4,6 +4,11 @@
 
 - Revisão de texto e tempos de “Dói, dói, dói” no servidor. Tempos estimados por reconhecimento de áudio, sujeitos a revisão auditiva.
 
+## 0.0.63 — Player adaptado ao celular
+
+- Ampliada a largura do player de aprendizagem em Android e web, com margens menores e texto responsivo.
+- Validado em Chrome móvel com 320 e 393 px, sem rolagem horizontal.
+
 ## 0.0.62 — Atualizações via GitHub Releases
 
 - Android consulta a Release estável pública e baixa o APK dentro do aplicativo.

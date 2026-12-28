@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## 0.0.63 — Player adaptado ao celular
+
+- Ampliada a largura do player de aprendizagem em Android e web. Testado em 320 e 393 px.
+
 ## 0.0.62 — Atualizações via GitHub Releases
 
 - Android consulta a Release estável pública e baixa o APK dentro do aplicativo.

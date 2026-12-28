@@ -158,3 +158,19 @@ body .brand .pwa-install-btn,body .brand .android-apk-download,body .brand .reco
 .learn-quiz-screen .learn-option:has(input:checked){border-color:#ffbd78;background:#593346;box-shadow:inset 3px 0 #ffbd78}
 .learn-quiz-screen .learn-option input{margin:0;flex-shrink:0}
 .learn-quiz-screen #learnQuiz .learn-primary{justify-self:start}
+
+/* No celular, o estudo usa a largura disponível sem acumular margens internas. */
+@media(max-width:600px){
+  body[data-page=learning] #main{padding-left:max(6px,env(safe-area-inset-left));padding-right:max(6px,env(safe-area-inset-right));width:100%;box-sizing:border-box}
+  .learn-shell:has(.learn-listen){padding-inline:0;width:100%;max-width:none;min-width:0}
+  .learn-listen{padding:10px 3px;margin:10px 0;width:100%;min-width:0;border-color:transparent;background:transparent;box-shadow:none}
+  .learn-listen>h1,.learn-listen>p,.learn-listen>.learn-actions,.learn-listen>#learnQuiz{margin-inline:7px}
+  .learn-listen #songPlayer{width:100%;min-width:0}
+  .learn-listen .canto-player{width:100%;min-width:0;margin:6px 0;box-sizing:border-box}
+  .learn-listen .canto-immersive-stage{margin:8px 6px 0;padding:18px 12px;min-height:clamp(155px,44vw,245px)}
+  .learn-listen .canto-stage-lyric{font-size:clamp(18px,5.1vw,25px);line-height:1.4;overflow-wrap:anywhere;max-width:100%}
+  .learn-listen .canto-timeline{padding-inline:9px;gap:7px}
+  .learn-listen .canto-controls,.learn-listen .canto-actions{gap:7px;padding:8px 6px}
+  .learn-listen .canto-controls button{min-width:40px}
+  .learn-listen .player-save{max-width:calc(100% - 16px)}
+}

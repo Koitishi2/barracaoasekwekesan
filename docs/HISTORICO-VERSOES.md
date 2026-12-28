@@ -7,6 +7,7 @@
 - A instalação continua exigindo confirmação e autorização do Android.
 - O painel web e o app web passam a apontar o download Android para o GitHub.
 - Incluído publicador de Releases e documentação do fluxo sem envio do APK ao VPS.
+- Teste em Android conectado confirmou download interno até 100%, confirmação do sistema e instalação da 0.0.62.
 
 ## 0.0.61 — Download interno
 

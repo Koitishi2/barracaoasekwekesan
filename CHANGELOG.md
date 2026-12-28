@@ -7,6 +7,7 @@
 - A instalação continua exigindo confirmação e autorização do Android.
 - O painel web e o app web passam a apontar o download Android para o GitHub.
 - Incluído publicador de Releases e documentação do fluxo sem envio do APK ao VPS.
+- Testado no Samsung conectado com uma instalação de teste 0.0.61 usando o novo atualizador. O download da Release chegou a 100%, o instalador e o Play Protect foram exibidos e a versão instalada passou a 0.0.62.
 
 ## 0.0.61 — Download interno
 

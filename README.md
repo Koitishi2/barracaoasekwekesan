@@ -51,7 +51,7 @@ Para publicar o APK no GitHub, atualize README e CHANGELOG, faça o commit do c�
 python tools/publish_github.py dist/PASTA-DO-PACOTE
 ```
 
-O script envia o commit e cria a Release estável com o APK assinado. A tag usa `android-v0.0.N` e o código Android deve ser `N`. O GitHub fornece o SHA-256 do asset. Não publique chaves ou bancos. A publicação do site/API no VPS continua separada quando houver alterações no servidor. O manifesto antigo do VPS é mantido para instalações anteriores à 0.0.62.
+O script envia o commit e cria a Release estável com o APK assinado. A tag usa `android-v0.0.N` e o código Android deve ser `N`. O GitHub fornece o SHA-256 do asset. Não publique chaves ou bancos. A publicação do site/API no VPS continua separada quando houver alterações no servidor. Para publicar somente o site/API sem enviar APK, use `servidor/deploy/publicar-web-github.sh` após enviar os arquivos necessários. O manifesto antigo do VPS é mantido para instalações anteriores à 0.0.62.
 
 ## Segurança e conteúdo
 

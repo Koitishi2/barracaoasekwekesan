@@ -14,6 +14,10 @@ jobs:
         with:
           node-version: '22'
       - run: python tools/sync_web.py --check
+      - name: Instalar dependencias dos testes de audio e HTTPS
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg openssl
       - run: python -m unittest discover -s servidor/tests
       - run: node tests/update-notice.test.cjs
       - run: node tests/portable-backup.test.cjs

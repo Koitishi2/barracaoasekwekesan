@@ -197,3 +197,10 @@ Na 0.0.33, o `WebView` era explicitamente configurado com `LAYER_TYPE_SOFTWARE`.
 | Comparação com o texto já salvo | As sete linhas transcritas coincidem. A letra começa em “Na casa de Exu…” e inclui o final “Exu mora na encruzilhada.” Não foi reproduzido corte ou perda de estrofe. |
 | Interpretação da exibição | A tela de gravação destaca a linha atual e mostra anterior/próxima como karaokê. Isso pode parecer que a letra está dividida, embora a resposta completa esteja salva. |
 | Motor ativo no servidor | A resposta ao vivo identificou Gemini. Este teste não exercitou Qwen, pois o endpoint em produção ainda não retornou `qwen-audio-3.1-asr-flash`. |
+
+### Revisão do canto Dói, dói, dói
+
+- Áudio original de 164,917 s preservado, SHA-256 conferido.
+- Comparados dois modelos locais de reconhecimento. A abertura foi revista e os tempos foram estimados com âncoras por palavra.
+- Validador da API aceitou os 22 versos. PATCH administrativo retornou revisão 4, confirmada por consulta pública.
+- A precisão dos versos e das palavras ainda depende de revisão auditiva humana.

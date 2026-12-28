@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## Manutenção do catálogo
+
+- Revisão de texto e tempos de “Dói, dói, dói” no servidor. Tempos estimados por reconhecimento de áudio, sujeitos a revisão auditiva.
+
 ## 0.0.62 — Atualizações via GitHub Releases
 
 - Android consulta a Release estável pública e baixa o APK dentro do aplicativo.

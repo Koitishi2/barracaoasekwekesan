@@ -7,6 +7,10 @@ Aplicativo Android e versão web instalável para organizar cantos, gravar e ouv
 Android e aplicativo web usam a mesma versão definida em `android/app/build.gradle`.
 A versão Android publicada está em [GitHub Releases](https://github.com/Koitishi2/barracaoasekwekesan/releases/latest). A versão web publicada pode ser consultada no [manifesto web](https://cantos.umaamigaarquiteta.cloud/mobile/release.json).
 
+## Revisão do acervo
+
+A revisão de “Dói, dói, dói” no catálogo foi atualizada com tempos por palavra estimados a partir do áudio. Os versos ainda devem ser conferidos pela casa. Essa revisão fica no servidor e não exige novo APK.
+
 ## Baixar
 
 Acesse [Releases](https://github.com/Koitishi2/barracaoasekwekesan/releases) e escolha o APK da versão desejada. Para uso normal, prefira a versão mais recente. O Android pode solicitar autorização para instalar a partir da origem escolhida.

@@ -47,13 +47,30 @@
   const start=await open(purpose==='link'?'Vincular celular':'Recuperar senha',purpose==='link'?[phone,pass]:[login,phone],v=>api(purpose+'/start',v));
   if(!start)return;
   const result=await open('Confirmar código SMS',purpose==='reset'?[code,newPass]:[code],v=>api(purpose+'/finish',{...v,challenge:start.challenge}));
-  if(result)alert(result.message);
+  if(result){if(purpose==='link'){++profileCheck;link.hidden=true;}alert(result.message);}
  }
  const reset=document.createElement('button');reset.type='button';reset.textContent='Esqueci minha senha';reset.id='recoverPassword';
  (document.querySelector('#authGate .auth-card')||document.querySelector('#loginForm'))?.append(reset);
  reset.onclick=()=>flow('reset');
  const link=document.createElement('button');link.type='button';link.textContent='Vincular celular';link.className='recovery-link';
+ link.hidden=true;
  document.querySelector('header')?.append(link);link.onclick=()=>flow('link');
+ let profileCheck=0;
+ async function refreshLink(){
+  const check=++profileCheck;link.hidden=true;
+  if(!window.contributionApi)return;
+  try{
+   const profile=await window.contributionApi('/api/contributions/me');
+   if(check===profileCheck && typeof profile.phoneLinked==='boolean')link.hidden=profile.phoneLinked;
+  }catch(_){/* Keep hidden until a signed-in account can be verified. */}
+ }
+ const previousCloud=window.cloudEvent;
+ window.cloudEvent=e=>{
+  previousCloud?.(e);
+  if(e.type==='authenticated'||e.type==='sessionValid')refreshLink();
+  if(e.type==='loggedOut'||e.type==='sessionRequired'){++profileCheck;link.hidden=true;}
+ };
+ refreshLink();
  window.adminResetPassword=async id=>{
   const result=await open('Redefinir senha temporária',[newPass],v=>api('admin-reset',{id,password:v.password}));
   if(result)alert(result.message);return Boolean(result);

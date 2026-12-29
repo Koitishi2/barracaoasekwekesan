@@ -16,3 +16,5 @@ body.auth-locked>header,body.auth-locked>main,body.auth-locked>nav{display:none!
 .recovery-dialog label{display:block;margin:12px 0}.recovery-dialog input{box-sizing:border-box;width:100%;padding:11px;margin-top:5px;border:1px solid #64816a;border-radius:9px;background:#092116;color:#fff1d2;font:inherit}
 .recovery-dialog button,.recovery-link{padding:9px 13px;margin:4px;border:1px solid #ad8848;border-radius:9px;background:#edc16c;color:#182619;font-weight:700;cursor:pointer}
 .auth-card #recoverPassword{background:transparent;color:#f1c66e}
+
+.recovery-link[hidden]{display:none!important}

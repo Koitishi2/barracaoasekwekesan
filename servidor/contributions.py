@@ -126,7 +126,7 @@ def handle(h,method,path,connect,digest):
                 if settings:pix={'key':settings['pix_key'],'merchant':settings['merchant'],'payloads':{str(a):pix_payload(settings,a,payment_txid(user['id'],month)) for a in (100,)}}
                 source=payment.pop('source',None)
                 payment['receipt']=bool(db.execute('SELECT 1 FROM contribution_receipts WHERE user_id=? AND month=?',(user['id'],month)).fetchone())
-                return committed_reply(200,{'role':'admin' if admin else 'filho','name':user['name'],'month':month,'payment':payment,'pix':pix,'deadline':person_due(db,user['id'],month,due_day),'confirmationSource':(source or 'manual') if payment['status']=='paid' else None})
+                return committed_reply(200,{'role':'admin' if admin else 'filho','name':user['name'],'month':month,'payment':payment,'pix':pix,'deadline':person_due(db,user['id'],month,due_day),'phoneLinked':bool(db.execute('SELECT 1 FROM recovery_phones WHERE user_id=?',(user['id'],)).fetchone()),'confirmationSource':(source or 'manual') if payment['status']=='paid' else None})
             if method=='POST' and endpoint=='intent':
                 month=month_value(data.get('month',''));amount=data.get('amount')
                 if month!=current_month() or amount != 100:raise ValueError('Mês ou valor inválido.')

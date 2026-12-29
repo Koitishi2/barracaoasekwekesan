@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Asé Kwe Kesan</title>
 <link rel="stylesheet" href="style.css?v=64-amanhecer1"><link rel="stylesheet" href="contributions.css?v=64-amanhecer1">
-<link rel="stylesheet" href="auth-gate.css?v=64-amanhecer1"><link rel="stylesheet" href="learning.css?v=64-amanhecer1"><meta name="theme-color" content="#071a12"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Asé Kwe Kesan"><link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png"><link rel="manifest" href="app.webmanifest"><link rel="stylesheet" href="pwa.css?v=64-amanhecer1"></head>
+<link rel="stylesheet" href="auth-gate.css?v=64-amanhecer1"><link rel="stylesheet" href="learning.css?v=64-amanhecer1"><meta name="theme-color" content="#071a12"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Asé Kwe Kesan"><link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png"><link rel="manifest" href="app.webmanifest"><link rel="stylesheet" href="pwa.css?v=64-install2"></head>
 <body class="auth-locked">
 <section id="intro" class="intro" aria-label="Abertura Asé Kwe Kesan">
   <video id="introVideo" src="abertura.mp4" autoplay muted playsinline preload="auto" aria-label="Cobras animadas e apresentação do barracão"></video>
@@ -16,7 +16,12 @@
  <img class="brand-art" src="painel-verde.webp" alt="">
  <div class="brand-copy"><div class="brand-kicker">BARRACÃO</div><strong>Asé Kwe Kesan</strong><span>Pontos · Gravações</span><button id="pwaInstall" class="pwa-install-btn" type="button">Adicionar à tela inicial</button><a id="androidApkDownload" class="android-apk-download" href="/" hidden>Baixar APK para Android</a><div class="account-indicator" id="accountIndicator" hidden><span id="accountLabel"></span><button id="accountLogout" type="button">Sair</button></div></div>
 </header>
-<section id="pwaInstallHelp" class="pwa-help-overlay" role="dialog" aria-modal="true" aria-labelledby="pwaInstallTitle" hidden><div class="pwa-help-card"><h2 id="pwaInstallTitle">Acesso rápido no iPhone</h2><p id="pwaInstallSteps"></p><button id="pwaInstallClose" class="rec-btn" type="button">Entendi</button></div></section>
+<section id="pwaInstallHelp" class="pwa-help-overlay" role="dialog" aria-modal="true" aria-labelledby="pwaInstallTitle" hidden>
+<div class="pwa-help-card"><h2 id="pwaInstallTitle">Adicionar à tela inicial</h2>
+<p id="pwaInstallSteps"></p><ol id="pwaInstallList" class="pwa-steps"></ol>
+<div class="pwa-help-actions"><button id="pwaShare" class="rec-btn" type="button" hidden>Compartilhar link</button>
+<button id="pwaInstallClose" class="rec-btn" type="button">Fechar</button></div>
+<p id="pwaInstallStatus" role="status" aria-live="polite"></p></div></section>
 <main id="main"></main>
 <nav id="nav" aria-label="Navegação principal"></nav>
 <audio id="audio" preload="metadata"></audio>
@@ -31,7 +36,7 @@
 
 <script src="recordings.js?v=64-amanhecer1"></script>
 <script src="enhancements.js?v=64-amanhecer1"></script>
-<script src="web-updates.js?v=64-amanhecer1"></script><script src="pwa.js?v=64-amanhecer1"></script><script src="update-notice.js?v=64-amanhecer1"></script>
+<script src="web-updates.js?v=64-amanhecer1"></script><script src="pwa.js?v=64-install2"></script><script src="update-notice.js?v=64-amanhecer1"></script>
 <script src="auth-gate.js?v=64-amanhecer1"></script>
 <script src="recovery-ui.js?v=64-amanhecer1"></script>
 </body>

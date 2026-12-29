@@ -9,3 +9,9 @@
 .pwa-help-card h2{margin:.1rem 0 .75rem;font-size:1.45rem}
 .pwa-help-card p{line-height:1.55}
 
+
+.pwa-steps{padding-left:1.65rem;display:grid;gap:.65rem;line-height:1.4}
+.pwa-steps li::marker{color:#efbd62;font-weight:800}
+.pwa-help-actions{display:flex;gap:.6rem;flex-wrap:wrap}
+#pwaShare[hidden]{display:none!important}
+#pwaInstallStatus:empty{display:none}

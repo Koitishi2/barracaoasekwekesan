@@ -1,5 +1,5 @@
 param(
-    [Parameter(Mandatory=$true)][ValidatePattern('^[a-zA-Z0-9_-]+$')][string]$PackageName,
+    [Parameter(Mandatory=$true)][ValidatePattern('^[a-zA-Z0-9_-]+(?:[.][a-zA-Z0-9_-]+)*$')][string]$PackageName,
     [switch]$ValidateOnly
 )
 $ErrorActionPreference = 'Stop'

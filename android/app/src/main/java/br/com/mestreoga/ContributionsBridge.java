@@ -24,7 +24,7 @@ public final class ContributionsBridge {
             int status=0;String result="{\"error\":\"Falha na conexão.\"}";
             HttpURLConnection c=null;
             try{
-                boolean learning=path!=null&&path.matches("/api/learning/(home|profile|admin|start|complete|record|playlist|listen/start|listen/tick)(\\?[a-zA-Z0-9=&%-]*)?");
+                boolean learning=path!=null&&path.matches("/api/learning/(home|profile|admin|start|complete|record|playlist|playlists|listen/start|listen/tick)(\\?[a-zA-Z0-9=&%-]*)?");
                 boolean recovery=path!=null&&path.matches("/api/recovery/((link|reset)/(start|finish)|admin-reset)");
                 if(!recovery&&!learning&&(path==null||!path.matches("/api/contributions/(me|report|intent|admin/(list|user|payment|pix|deadline|remove|receipt|history|import|person-deadline))(\\?[a-zA-Z0-9=&%-]*)?")))throw new IOException("Rota inválida.");
                 String token=cloud.sessionToken();if(token.isEmpty()&&(!recovery||!path.startsWith("/api/recovery/reset/")))throw new IOException("Entre na sua conta.");

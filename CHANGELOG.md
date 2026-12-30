@@ -1,5 +1,11 @@
 # Histórico de versões
 
+## 0.0.66 — Playlist e catálogo atualizado
+
+- Corrigida a criação de playlists nomeadas e o erro de busca.
+- Player roxo e janela animada com título, grupo e intérprete do próximo ponto.
+- Consulta do catálogo ao abrir Aprender, novidades primeiro, busca e atualização manual.
+
 ## 0.0.65 — Emblema animado e playlist
 
 - Emblema do barracão animado na conclusão, anúncio do próximo ponto e reprodução contínua.

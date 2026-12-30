@@ -218,3 +218,18 @@ body .brand .pwa-install-btn,body .brand .android-apk-download,body .brand .reco
 @keyframes emblem-orbit{to{transform:rotate(360deg)}}
 @keyframes emblem-shine{0%,60%{transform:translateX(-100%)}85%,100%{transform:translateX(100%)}}
 @media(prefers-reduced-motion:reduce){.listen-medallion,.listen-medallion .listen-emblem,.listen-orbit,.listen-shine::after{animation:none!important}}
+
+/* Player e playlists na paleta roxa da escola. */
+.canto-player{border-color:#a36eac!important;background:linear-gradient(155deg,#38213e,#201425 75%)!important;box-shadow:0 10px 30px #1d102b66!important;color:#ffead9}
+.canto-player .player-head{background:linear-gradient(110deg,#4e2857,#35203e 55%,#662e58)!important}
+.canto-player .canto-immersive-stage,.learn-listen .canto-immersive-stage{background:radial-gradient(ellipse at 18% 45%,#593363,transparent 58%),radial-gradient(ellipse at 90% 32%,#843e69,transparent 54%),#302039!important;border-color:#a273a3!important}
+.canto-player .canto-controls button,.canto-player .canto-actions button,.canto-player .canto-actions select{background:#41294b;border-color:#a875a9;color:#ffe4c6}
+.canto-player .canto-controls .canto-play{background:#eeb46e;color:#342033;box-shadow:0 0 15px #e3a36377}
+.canto-player .canto-timeline input{accent-color:#eeb46e}
+.playlist-panel{background:linear-gradient(145deg,#442b49,#281c30)!important;border-color:#91637e!important}
+.playlist-panel input{display:block;width:100%;box-sizing:border-box;margin:8px 0 14px;padding:12px;border:1px solid #a875a9;border-radius:10px;background:#291c30;color:#fff0df}
+.playlist-list{display:grid;gap:8px;margin-top:12px}
+.listen-next-info{color:#dfb9c1;font-size:13px!important}
+
+.learn-sync{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;color:#dbb9cb;font-size:13px;margin:10px 0}
+[data-catalog-search]{display:block;width:100%;box-sizing:border-box;margin:8px 0;padding:11px;background:#291c30;border:1px solid #a875a9;border-radius:10px;color:#fff0df}

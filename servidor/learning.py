@@ -1,5 +1,5 @@
 """Aprendizagem compartilhada entre Android e web. Pontuação calculada no servidor."""
-import hashlib, json, secrets, time, uuid, unicodedata
+import hashlib, json, secrets, time, uuid, unicodedata, re
 from datetime import datetime, timedelta, timezone
 from urllib.parse import parse_qs, urlsplit
 import listening
@@ -23,10 +23,10 @@ def learning_groups(songs):
         seen=set()
         for song in songs:
             title=group_key(song["title"])
-            if group_key(song["category"]) != group_key(group["name"]) or not title or title in seen:
+            if group_key(song["category"]) != group_key(group["name"]) or not title or song["id"] in seen:
                 continue
             (group["songs"] if len(group["songs"]) < 2 else group["more"]).append(song)
-            seen.add(title)
+            seen.add(song["id"])
     return groups
 BADGES = (
     ("first", "Primeiro ponto", "Aprenda seu primeiro ponto.", "learn", 1),
@@ -53,6 +53,10 @@ def initialize(db):
       questions TEXT NOT NULL, expires INTEGER NOT NULL, created INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS learning_playlists(
       user_id TEXT PRIMARY KEY REFERENCES users(id), songs TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS learning_named_playlists(
+      id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id),
+      name TEXT NOT NULL, songs TEXT NOT NULL, updated INTEGER NOT NULL);
+    CREATE INDEX IF NOT EXISTS learning_named_owner ON learning_named_playlists(user_id);
     CREATE INDEX IF NOT EXISTS learning_events_week ON learning_events(week,user_id);
     """)
 
@@ -82,9 +86,9 @@ def shared_recording(db, uid, sha, recording_id):
 
 def catalog(db):
     out=[]
-    for r in db.execute("SELECT id,metadata FROM songs WHERE active=1 ORDER BY rowid"):
+    for r in db.execute("SELECT id,metadata,updated FROM songs WHERE active=1 ORDER BY updated DESC, rowid DESC"):
         m=json.loads(r["metadata"])
-        out.append({"id":r["id"],"title":m.get("title",""),"category":m.get("category","Outros"),"singer":m.get("singer","")})
+        out.append({"id":r["id"],"title":m.get("title",""),"category":m.get("category","Outros"),"singer":m.get("singer",""),"updated":r["updated"]})
     return out
 
 def stats(db, uid):
@@ -133,6 +137,39 @@ def handle(h, method, path, connect):
                 if 200<=status<300:db.commit()
                 else:db.rollback()
                 return h.reply(status,body)
+            if path=="/api/learning/playlists":
+                available={s["id"]:s for s in catalog(db)}
+                def unpack(row):
+                    return {"id":row["id"],"name":row["name"],"songs":[available[i] for i in json.loads(row["songs"]) if i in available]}
+                if method=="GET":
+                    lists=[unpack(r) for r in db.execute("SELECT * FROM learning_named_playlists WHERE user_id=? ORDER BY updated DESC",(uid,))]
+                    legacy=db.execute("SELECT songs FROM learning_playlists WHERE user_id=?",(uid,)).fetchone()
+                    if legacy and json.loads(legacy["songs"]):
+                        lists.append({"id":"legacy","name":"Minha playlist","songs":[available[i] for i in json.loads(legacy["songs"]) if i in available]})
+                    return committed_reply(200,{"playlists":lists})
+                if method=="POST":
+                    action=data.get("action","save"); pid=data.get("id","")
+                    if not isinstance(pid,str) or (pid and pid!="legacy" and not re.fullmatch(r"[a-f0-9]{32}",pid)):
+                        raise ValueError("Playlist inválida.")
+                    if pid and pid!="legacy" and not db.execute("SELECT 1 FROM learning_named_playlists WHERE id=? AND user_id=?",(pid,uid)).fetchone():
+                        return committed_reply(404,{"error":"Playlist não encontrada."})
+                    if action=="delete":
+                        if pid=="legacy":db.execute("DELETE FROM learning_playlists WHERE user_id=?",(uid,))
+                        elif pid:db.execute("DELETE FROM learning_named_playlists WHERE id=? AND user_id=?",(pid,uid))
+                        else:raise ValueError("Playlist inválida.")
+                        return committed_reply(200,{"deleted":True})
+                    if action!="save":raise ValueError("Ação inválida.")
+                    name=data.get("name",""); ids=data.get("ids")
+                    if not isinstance(name,str) or not 1<=len(name.strip())<=80:raise ValueError("Informe um nome de até 80 caracteres.")
+                    if not isinstance(ids,list) or not 1<=len(ids)<=100 or any(not isinstance(i,str) for i in ids) or len(set(ids))!=len(ids) or any(i not in available for i in ids):
+                        raise ValueError("Selecione de 1 a 100 músicas disponíveis, sem repetir.")
+                    if not pid and db.execute("SELECT count(*) FROM learning_named_playlists WHERE user_id=?",(uid,)).fetchone()[0]>=20:
+                        raise ValueError("Limite de 20 playlists atingido.")
+                    if not pid or pid=="legacy":
+                        if pid=="legacy":db.execute("DELETE FROM learning_playlists WHERE user_id=?",(uid,))
+                        pid=uuid.uuid4().hex
+                    db.execute("INSERT INTO learning_named_playlists(id,user_id,name,songs,updated) VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,songs=excluded.songs,updated=excluded.updated",(pid,uid,name.strip(),json.dumps(ids),int(time.time())))
+                    return committed_reply(200,{"saved":True,"id":pid})
             if path=="/api/learning/playlist":
                 if method=="GET":
                     row=db.execute("SELECT songs FROM learning_playlists WHERE user_id=?",(uid,)).fetchone()

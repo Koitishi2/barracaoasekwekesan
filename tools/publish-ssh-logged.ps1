@@ -34,8 +34,8 @@ try {
     Write-DeployLog ("Inicio: " + $PackageName)
     if (!(Test-Path -LiteralPath (Join-Path $package 'publicar.sh'))) { throw 'Pacote ou publicar.sh ausente.' }
     if ($ValidateOnly) {
+        $exitCode = Invoke-LoggedCommand 'cmd.exe' @('/c', 'echo Teste de captura local')
         Write-DeployLog 'Validacao local concluida. SSH nao executado.'
-        $exitCode = 0
     } else {
         Push-Location $dist
         try {

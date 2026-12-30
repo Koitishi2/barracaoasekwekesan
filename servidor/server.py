@@ -2,6 +2,7 @@
 """Private Asé Kwe Kesan catalog. Run behind an HTTPS reverse proxy."""
 import argparse, base64, hashlib, hmac, json, math, os, re, secrets, shutil, sqlite3
 import struct, subprocess, tempfile, threading, time, uuid, wave
+import transcription_quality
 import contributions
 import recovery
 import learning
@@ -206,7 +207,7 @@ def _gemini_delete_file(key,name):
     except Exception: pass
 
 
-def _gemini_one(key,audio):
+def _gemini_one(key,audio,duration):
     name,uri,mime=_gemini_upload(key,audio)
     try:
         payload={"model":"gemini-transcribe-1","input":[{"type":"audio","uri":uri,"mime_type":mime}],
@@ -231,7 +232,7 @@ def _gemini_one(key,audio):
                     except (ValueError,TypeError): continue
                     timed.append({"word":str(ann['text']),"start":max(0,start),"end":max(start,end)})
         if not transcript: raise RuntimeError("Gemini não retornou texto de transcrição.")
-        return transcription_verses(transcript,0,timed),transcript
+        return transcription_verses(transcript,duration,timed),transcript
     finally:
         _gemini_delete_file(key,name)
 
@@ -284,7 +285,7 @@ def transcribe_audio(root,audio,duration):
             providers.append(("qwen-audio-3.1-asr-flash",lambda:_qwen_one(keys['qwen_key'],keys['qwen_workspace'],keys['qwen_region'],audio,duration)))
     gemini_keys=[key for index,key in enumerate((keys['gemini_primary'],keys['gemini_fallback'])) if key and key not in (keys['gemini_primary'],keys['gemini_fallback'])[:index]]
     for key in gemini_keys:
-        providers.append(("gemini-transcribe-1",lambda key=key:_gemini_one(key,audio)))
+        providers.append(("gemini-transcribe-1",lambda key=key:_gemini_one(key,audio,duration)))
     if keys['deepseek_fallback']:
         providers.append(("deepseek-asr",lambda:_deepseek_one(keys['deepseek_fallback'],audio,duration)))
     for engine,attempt in providers:
@@ -327,20 +328,8 @@ def transcription_verses(transcript,duration,timed_words=None):
     if len(lines)==1:
         phrases=[part.strip() for part in re.split(r"(?<=[.!?;])\s+",lines[0]) if part.strip()]
         if len(phrases)>1: lines=phrases
-    timed_words=timed_words or []
-    counts=[max(1,len(re.findall(r"\S+",line))) for line in lines]
-    if len(timed_words)>=sum(counts):
-        rows=[];cursor=0
-        for line,count in zip(lines,counts):
-            group=timed_words[cursor:cursor+count];cursor+=count
-            rows.append({"start":group[0]['start'],"end":group[-1]['end'],"text":line,"words":group,"timing":"word"})
-        return rows
-    total=sum(counts);cursor=0.0;rows=[]
-    for index,(line,count) in enumerate(zip(lines,counts)):
-        end=float(duration) if index==len(lines)-1 else cursor+float(duration)*count/total
-        rows.append({"start":cursor,"end":end,"text":line,"words":[],"timing":"estimated-verse"})
-        cursor=end
-    return rows
+    return transcription_quality.align_transcript(lines, duration, timed_words or [])
+
 
 def allow_transcription(address):
     now=time.time()
@@ -745,13 +734,10 @@ class Handler(BaseHTTPRequestHandler):
                         if not audio_path.is_file():return self.reply(404,{"error":"Áudio original não encontrado."})
                         audio_bytes=audio_path.read_bytes();meta=json.loads(row["metadata"])
                     rows,transcript,engine=transcribe_audio(self.server.root,audio_bytes,float(meta.get("duration",0)))
-                    meta["rows"]=rows;meta["text"]=transcript;revision=expected+1
-                    with connect(self.server.root) as db:
-                        db.execute("BEGIN IMMEDIATE")
-                        current=db.execute("SELECT revision FROM songs WHERE id=? AND active=1",(song_id,)).fetchone()
-                        if not current or current["revision"]!=expected:return self.reply(409,{"error":"Canto alterado durante a transcrição. Atualize o catálogo."})
-                        db.execute("UPDATE songs SET metadata=?,revision=?,updated=? WHERE id=?",(json.dumps(meta,ensure_ascii=False,allow_nan=False),revision,int(time.time()),song_id))
-                    return self.reply(200,{"id":song_id,"revision":revision,"engine":engine,"timing":"word" if any(r.get("words") for r in rows) else "estimated-verse","rows":rows})
+                    # Return a preview. An administrator must explicitly save via PATCH.
+                    return self.reply(200,{"id":song_id,"revision":expected,"engine":engine,
+                        "timing":"word" if any(r.get("words") for r in rows) else "estimated-verse",
+                        "rows":rows,"text":transcript,"reviewRequired":True})
                 finally: TRANSCRIPTIONS.release()
             if path == "/api/users":
                 n = self.length(4096)

@@ -5,10 +5,10 @@ APP=/opt/ase-kwe-kesan-sync
 SERVICE=ase-kwe-kesan-sync
 PUBLIC=https://cantos.umaamigaarquiteta.cloud
 sha256sum -c checksums
-python3 -m py_compile server.py contributions.py recovery.py learning.py listening.py
+python3 -m py_compile server.py transcription_quality.py contributions.py recovery.py learning.py listening.py
 test -d "$APP/web" && test ! -e "$APP/web.next" && test ! -e "$APP/web.previous"
 BACK=$(mktemp -d /var/backups/ase-api-web-XXXXXX)
-files=(server.py contributions.py recovery.py learning.py listening.py)
+files=(server.py transcription_quality.py contributions.py recovery.py learning.py listening.py)
 for f in "${files[@]}"; do if [ -f "$APP/$f" ]; then cp -a "$APP/$f" "$BACK/$f"; fi; done
 cp -a "$APP/web" "$BACK/web"
 python3 - "$BACK" <<'PY'

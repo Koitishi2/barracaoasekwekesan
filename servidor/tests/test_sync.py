@@ -153,7 +153,7 @@ class SyncTests(unittest.TestCase):
             def __exit__(self,*args):pass
             def read(self):return json.dumps(response).encode()
         with patch.object(server,"_gemini_upload",return_value=("files/test","https://files.google.test/test","audio/wav")), patch.object(server,"_gemini_delete_file"), patch.object(server,"urlopen",return_value=Reply()) as request:
-            rows,transcript=server._gemini_one("fake-google-key-123456789012345",audio())
+            rows,transcript=server._gemini_one("fake-google-key-123456789012345",audio(),1.0)
         payload=json.loads(request.call_args.args[0].data)
         self.assertEqual(transcript,"Exu chegou");self.assertEqual(rows[0]["timing"],"word");self.assertEqual(rows[0]["words"][0]["start"],0.1)
         self.assertEqual(payload["model"],"gemini-transcribe-1");self.assertEqual(payload["generation_config"]["transcription_config"]["language_codes"],["pt-BR"])

@@ -1,0 +1,66 @@
+"""Conservative alignment of ASR word offsets to the displayed transcript."""
+import difflib
+import math
+import re
+import unicodedata
+
+def token(value):
+    return re.sub(r"[^a-z0-9]", "", unicodedata.normalize("NFKD", str(value)).encode("ascii", "ignore").decode().lower())
+
+def align_transcript(lines, duration, annotations):
+    duration = max(0.0, float(duration or 0))
+    words = [word for line in lines for word in line.split()]
+    if not words:
+        return []
+    timed = []
+    previous = 0.0
+    for item in annotations or []:
+        try:
+            start, end = float(item["start"]), float(item["end"])
+            word = str(item["word"]).strip()
+        except (KeyError, TypeError, ValueError):
+            continue
+        if not math.isfinite(start + end) or start < previous - .03 or end <= start or (duration and end > duration + .1):
+            continue
+        parts = word.split()
+        if not parts:
+            continue
+        for i, part in enumerate(parts):
+            timed.append((part, start + (end-start)*i/len(parts), start + (end-start)*(i+1)/len(parts)))
+        previous = end
+    target = [token(w) for w in words]
+    source = [token(w[0]) for w in timed]
+    anchors = {}
+    for block in difflib.SequenceMatcher(None, target, source, autojunk=False).get_matching_blocks():
+        for k in range(block.size):
+            if target[block.a+k]:
+                anchors[block.a+k] = timed[block.b+k][1:]
+    # Sparse or contradictory offsets cannot support word highlighting.
+    if not duration or len(anchors) < max(1, math.ceil(len(words)*.8)):
+        total = len(words); cursor = 0; result = []
+        for line in lines:
+            count = len(line.split())
+            result.append({"start":duration*cursor/total,"end":duration*(cursor+count)/total,
+                           "text":line,"words":[],"timing":"estimated-verse"})
+            cursor += count
+        return result
+    bounds = [None] * len(words)
+    for index, pair in anchors.items():
+        bounds[index] = pair
+    points = [-1] + sorted(anchors) + [len(words)]
+    for left, right in zip(points, points[1:]):
+        a = bounds[left][1] if left >= 0 else 0.0
+        b = bounds[right][0] if right < len(words) else duration
+        count = right-left-1
+        for k in range(count):
+            bounds[left+1+k] = (a+(b-a)*k/count, a+(b-a)*(k+1)/count)
+    result = []; cursor = 0
+    for line in lines:
+        group = []
+        for word in line.split():
+            a,b = bounds[cursor];cursor += 1
+            group.append({"word":word,"start":a,"end":max(a,b)})
+        if group:
+            result.append({"start":group[0]["start"],"end":group[-1]["end"],"text":line,
+                           "words":group,"timing":"word" if len(anchors)==len(words) else "word-aligned-estimate"})
+    return result

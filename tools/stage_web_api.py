@@ -11,7 +11,7 @@ def main():
     dest=ROOT/'dist'/('ase-api-web-'+str(code))
     if dest.exists():shutil.rmtree(dest)
     dest.mkdir(parents=True)
-    for f in ('server.py','contributions.py','recovery.py','learning.py','listening.py'):
+    for f in ('server.py','transcription_quality.py','contributions.py','recovery.py','learning.py','listening.py'):
         shutil.copy2(ROOT/'servidor'/f,dest/f)
     shutil.copytree(ROOT/'servidor/web',dest/'web')
     shutil.copy2(ROOT/'servidor/deploy/publicar-api-web-github.sh',dest/'publicar.sh')

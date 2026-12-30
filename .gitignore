@@ -21,3 +21,5 @@
 
 # Publicadores locais com endereço SSH
 /Publicar-*.bat
+
+/logs/ssh/

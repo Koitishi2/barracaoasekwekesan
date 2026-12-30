@@ -172,19 +172,21 @@ window.LessonListening={attach(player,songId,queueOptions={}){
 }};
 
 /* A completed listen is celebrated only after the server awards XP. */
-window.ListenCelebration={show({xp,count,player,next,hasNext}){
+window.ListenCelebration={show({xp,count,player,next,hasNext,nextTitle}){
  const previous=document.getElementById('listenCelebration');previous?.remove();
  const dialog=document.createElement('dialog');dialog.id='listenCelebration';dialog.className='listen-celebration';
  dialog.setAttribute('aria-labelledby','listenCelebrationTitle');
  const canNext=typeof next==='function'&&Boolean(hasNext?.());
  dialog.innerHTML='<div class="listen-celebration-sparks" aria-hidden="true">'+Array.from({length:16},(_,i)=>'<i style="--i:'+i+'"></i>').join('')+'</div>'+
- '<div class="listen-medallion" aria-hidden="true">✦</div><div class="listen-kicker">ESCUTA CONCLUÍDA</div>'+
+ '<div class="listen-medallion" aria-hidden="true"><span class="listen-orbit"></span><span class="listen-emblem"></span><span class="listen-shine"></span></div><div class="listen-kicker">ESCUTA CONCLUÍDA</div>'+
  '<h2 id="listenCelebrationTitle">Parabéns!</h2><div class="listen-xp">+'+Number(xp)+' XP</div>'+
  '<p>Você ganhou '+Number(xp)+' pontos de experiência por ouvir o canto completo.</p>'+
  '<p class="listen-count">'+Number(count)+' escuta(s) deste ponto</p>'+
- (canNext?'<p class="listen-question">Quer continuar ouvindo?</p><label class="listen-auto"><input type="checkbox"> Ouvir próximas músicas em sequência</label>':'')+
+ (canNext?'<p class="listen-question">A próxima música é</p><p class="listen-next-title" data-next-title></p><p>Deseja ouvir?</p><label class="listen-auto"><input type="checkbox"> Ouvir próximas músicas em sequência</label>':'')+
  '<div class="listen-actions">'+(canNext?'<button type="button" data-next>Ouvir próxima música →</button><button type="button" data-all>▶ Ouvir todas em sequência</button>':'')+
  '<button type="button" data-close>Voltar ao player</button></div>';
+ const title=dialog.querySelector('[data-next-title]');
+ if(title)title.textContent=String(nextTitle?.()||'Próximo ponto');
  document.body.append(dialog);
  let timer=null,remaining=4;
  const check=dialog.querySelector('input'),advance=dialog.querySelector('[data-next]');

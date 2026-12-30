@@ -5,6 +5,6 @@
 </head><body><main><header>Asé Kwe Kesan</header><div class="mock"><small>PRÉVIA INTERATIVA · APRENDER</small><h2 id="song">Canto 1</h2><div class="stage">♪</div><div class="controls">↻ &nbsp; ◀ &nbsp; ▶ &nbsp; ▶|</div><small id="status">Player de demonstração</small></div><button class="simulate" id="finish">Simular conclusão da música</button></main>
 <div class="preview-nav">⌂ Início &nbsp; · &nbsp; ♫ Aprender &nbsp; · &nbsp; Gravar</div><script src="../../android/app/src/main/assets/learning.js"></script>
 <script>
-let n=1;document.getElementById('finish').onclick=()=>window.ListenCelebration.show({xp:2,count:n,hasNext:()=>n<3,next:()=>{n++;document.getElementById('song').textContent='Canto '+n;document.getElementById('status').textContent='Próxima música selecionada';}});
+let n=1;document.getElementById('finish').onclick=()=>window.ListenCelebration.show({xp:2,count:n,nextTitle:()=>"Defuma com as ervas da Jurema",hasNext:()=>n<3,next:()=>{n++;document.getElementById('song').textContent='Canto '+n;document.getElementById('status').textContent='Próxima música selecionada';}});
 if(new URLSearchParams(location.search).has('preview')){try{localStorage.removeItem('ase-listen-auto-next')}catch(_){};document.getElementById('song').textContent='Casa de Exu';document.getElementById('finish').click()}
 </script></body></html>

@@ -204,3 +204,17 @@ body .brand .pwa-install-btn,body .brand .android-apk-download,body .brand .reco
 .playlist-panel button:disabled{opacity:.5;cursor:default}
 .listen-question{font-weight:700;color:#ffcb86}
 .listen-actions [data-all]{border-color:#d8a35e;color:#ffd08e}
+
+/* Emblema da casa: entrada, iluminação e órbita independentes. */
+.listen-medallion{position:relative;width:112px;height:112px;margin:4px auto 17px;border:0;background:transparent;box-shadow:none;isolation:isolate;animation:emblem-arrive .7s cubic-bezier(.18,.8,.2,1) both}
+.listen-medallion .listen-emblem{position:relative;z-index:1;display:block;width:92px;height:92px;border-radius:50%;background:url("logo.png") center/cover;border:1px solid #f5c270;box-shadow:0 0 16px #ffab4766;animation:emblem-breathe 2.6s ease-in-out infinite}
+.listen-orbit{position:absolute;inset:0;border:1px solid #e5aa5d88;border-radius:50%;background:conic-gradient(from 20deg,transparent 0deg,#ffc67c 35deg,transparent 70deg,transparent 210deg,#ed8266 235deg,transparent 265deg);mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px));animation:emblem-orbit 5s linear infinite}
+.listen-shine{position:absolute;z-index:2;inset:9px;border-radius:50%;pointer-events:none;overflow:hidden}
+.listen-shine::after{content:"";position:absolute;inset:-35%;background:linear-gradient(110deg,transparent 38%,#ffe5a066 49%,transparent 60%);transform:translateX(-100%);animation:emblem-shine 3.2s ease-in-out infinite}
+.listen-celebration .listen-next-title{font-family:Georgia,serif;font-size:21px;font-weight:700;line-height:1.2;color:#ffd398;margin:3px 0;overflow-wrap:anywhere}
+.listen-celebration .listen-question{margin-bottom:3px}
+@keyframes emblem-arrive{from{opacity:0;transform:scale(.55) rotate(-18deg)}to{opacity:1;transform:scale(1) rotate(0)}}
+@keyframes emblem-breathe{50%{box-shadow:0 0 24px #ffab4799}}
+@keyframes emblem-orbit{to{transform:rotate(360deg)}}
+@keyframes emblem-shine{0%,60%{transform:translateX(-100%)}85%,100%{transform:translateX(100%)}}
+@media(prefers-reduced-motion:reduce){.listen-medallion,.listen-medallion .listen-emblem,.listen-orbit,.listen-shine::after{animation:none!important}}

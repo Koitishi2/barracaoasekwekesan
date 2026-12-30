@@ -6,7 +6,7 @@ SERVICE=ase-kwe-kesan-sync
 PUBLIC=https://cantos.umaamigaarquiteta.cloud
 cd "$BASE"
 sha256sum -c checksums
-python3 -m py_compile server.py contributions.py recovery.py learning.py
+python3 -m py_compile server.py transcription_quality.py contributions.py recovery.py learning.py listening.py
 python3 - <<'PY'
 import json,hashlib,pathlib
 p=pathlib.Path(".")
@@ -22,6 +22,7 @@ BACK=$(mktemp -d /var/backups/ase-sync-XXXXXX)
 cp -a "$APP/server.py" "$APP/contributions.py" "$APP/updates/latest.json" "$BACK/"
 if [ -f "$APP/learning.py" ]; then cp -a "$APP/learning.py" "$BACK/"; fi
 if [ -f "$APP/recovery.py" ]; then cp -a "$APP/recovery.py" "$BACK/"; fi
+for f in transcription_quality.py listening.py; do if [ -f "$APP/$f" ]; then cp -a "$APP/$f" "$BACK/"; fi; done
 cp -a "$APP/web" "$BACK/web"
 python3 - "$BACK" <<'PY'
 import sqlite3,sys
@@ -41,6 +42,9 @@ rollback(){
   install -m 644 "$BACK/server.py" "$BACK/contributions.py" "$APP/"
   if [ -f "$BACK/learning.py" ]; then install -m 644 "$BACK/learning.py" "$APP/"; else rm -f "$APP/learning.py"; fi
   if [ -f "$BACK/recovery.py" ]; then install -m 644 "$BACK/recovery.py" "$APP/"; else rm -f "$APP/recovery.py"; fi
+  for f in transcription_quality.py listening.py; do
+   if [ -f "$BACK/$f" ]; then install -m 644 "$BACK/$f" "$APP/"; else rm -f "$APP/$f"; fi
+  done
   install -m 644 "$BACK/latest.json" "$APP/updates/latest.json"
   systemctl restart "$SERVICE" || true
  fi
@@ -50,7 +54,7 @@ trap rollback EXIT
 cp -a web "$APP/web.next"
 chmod -R a+rX "$APP/web.next"
 changed=1
-install -m 644 server.py contributions.py recovery.py learning.py "$APP/"
+install -m 644 server.py transcription_quality.py contributions.py recovery.py learning.py listening.py "$APP/"
 APK=$(python3 -c 'import json;print("ase-kwe-kesan-"+json.load(open("latest.json"))["versionName"]+".apk")')
 install -m 644 "$APK" "$APP/updates/$APK"
 mv "$APP/web" "$APP/web.previous"

@@ -1,5 +1,10 @@
 # Histórico de versões
 
+## 0.0.65 — Emblema animado e playlist
+
+- Emblema do barracão animado na conclusão, anúncio do próximo ponto e reprodução contínua.
+- Playlist por conta com seleção, ordenação e sincronização entre Android e navegador.
+
 ## Conclusão de escuta
 
 - Janela animada com XP validado pelo servidor, avanço manual e reprodução sequencial opcional no Android e navegador.

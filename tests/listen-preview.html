@@ -1,0 +1,8 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Prévia · Conclusão da escuta</title>
+<link rel="stylesheet" href="../../android/app/src/main/assets/learning.css">
+<style>body{margin:0;background:#211824;color:#ffe9d2;font-family:system-ui;display:grid;place-items:center;min-height:100vh}main{width:min(90vw,390px);padding:16px;box-sizing:border-box}header{font:700 24px Georgia;color:#ffcc89;margin-bottom:16px}.mock{background:linear-gradient(140deg,#463041,#29202a);border:1px solid #9d6976;border-radius:22px;padding:18px;text-align:center}.stage{height:170px;display:grid;place-items:center;background:radial-gradient(ellipse at top,#77445a,#27392c);border-radius:16px;color:#ffd395;font:italic 24px Georgia}.controls{margin:14px 0;color:#ffbf70;font-size:26px}button{cursor:pointer}.simulate{padding:12px;border:0;background:#ffc078;color:#30212a;border-radius:12px;font-weight:700;width:100%;margin-top:16px}small{color:#ddbac1}</style>
+</head><body><main><header>Asé Kwe Kesan</header><div class="mock"><small>PRÉVIA INTERATIVA · APRENDER</small><h2 id="song">Canto 1</h2><div class="stage">♪</div><div class="controls">↻ &nbsp; ◀ &nbsp; ▶ &nbsp; ▶|</div><small id="status">Player de demonstração</small></div><button class="simulate" id="finish">Simular conclusão da música</button></main>
+<script src="../../android/app/src/main/assets/learning.js"></script>
+<script>
+let n=1;document.getElementById('finish').onclick=()=>window.ListenCelebration.show({xp:2,count:n,hasNext:()=>n<3,next:()=>{n++;document.getElementById('song').textContent='Canto '+n;document.getElementById('status').textContent='Próxima música selecionada';}});
+</script></body></html>

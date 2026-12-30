@@ -1,5 +1,10 @@
 # Histórico de versões
 
+## Conclusão de escuta
+
+- Janela animada com XP validado pelo servidor, avanço manual e reprodução sequencial opcional no Android e navegador.
+- Prévia interativa em tests/listen-preview.html e testes de fechamento, última música e contagem regressiva.
+
 ## Manutenção do catálogo
 
 - Revisão de texto e tempos de “Dói, dói, dói” no servidor. Tempos estimados por reconhecimento de áudio, sujeitos a revisão auditiva.

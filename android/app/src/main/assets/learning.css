@@ -174,3 +174,25 @@ body .brand .pwa-install-btn,body .brand .android-apk-download,body .brand .reco
   .learn-listen .canto-controls button{min-width:40px}
   .learn-listen .player-save{max-width:calc(100% - 16px)}
 }
+
+.listen-celebration{position:fixed;inset:0;margin:auto;width:min(90vw,360px);max-height:90dvh;overflow:auto;box-sizing:border-box;padding:24px 20px 20px;border:1px solid #d8a35e;border-radius:24px;background:radial-gradient(ellipse at 50% 0%,#714254 0%,#342331 52%,#241b29 100%);color:#fff0d4;text-align:center;box-shadow:0 20px 80px #120b19aa;animation:listen-pop .38s cubic-bezier(.2,.8,.2,1) both}
+.listen-celebration::backdrop{background:#130e1bb5;backdrop-filter:blur(3px)}
+.listen-medallion{display:grid;place-items:center;width:58px;height:58px;margin:0 auto 12px;border:1px solid #ffce87;border-radius:50%;background:linear-gradient(145deg,#ffd895,#df874d);color:#502c30;font-size:36px;box-shadow:0 0 24px #f8a65d88;animation:listen-glow 1.7s ease-in-out infinite}
+.listen-kicker{font-size:10px;letter-spacing:.16em;font-weight:800;color:#ffcb86}
+.listen-celebration h2{font-family:Georgia,serif;font-size:32px;margin:5px 0;color:#fff0d4}
+.listen-xp{font-size:27px;font-weight:900;color:#ffbf70;animation:listen-rise .5s ease-out both}
+.listen-celebration p{font-size:15px;line-height:1.45;margin:8px 0}
+.listen-celebration .listen-count{font-size:12px;color:#dfb9c1}
+.listen-auto{display:flex;align-items:center;justify-content:center;gap:8px;margin:14px 0;font-size:13px;cursor:pointer}
+.listen-auto input{accent-color:#f4ad66;width:18px;height:18px}
+.listen-actions{display:grid;gap:8px;margin-top:12px}
+.listen-actions button{border:1px solid #b98370;border-radius:12px;padding:11px;background:#493040;color:#ffe8cd;font-weight:700;cursor:pointer}
+.listen-actions [data-next]{background:#ffc078;color:#30212a;border-color:#ffc078}
+.listen-celebration-sparks{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.listen-celebration-sparks i{position:absolute;left:calc(6% + var(--i)*5.7%);top:8%;width:5px;height:9px;border-radius:2px;background:#ffc47e;opacity:0;animation:listen-spark 1.25s ease-out calc(var(--i)*.035s) both}
+.listen-celebration-sparks i:nth-child(3n){background:#e68c9d}
+@keyframes listen-pop{from{opacity:0;transform:translateY(14px) scale(.94)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes listen-rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+@keyframes listen-glow{50%{box-shadow:0 0 32px #f8a65dbb}}
+@keyframes listen-spark{0%{opacity:0;transform:translateY(-15px) rotate(0)}20%{opacity:1}100%{opacity:0;transform:translateY(170px) rotate(240deg)}}
+@media(prefers-reduced-motion:reduce){.listen-celebration,.listen-medallion,.listen-xp,.listen-celebration-sparks i{animation:none!important}}

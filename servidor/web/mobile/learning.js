@@ -43,8 +43,13 @@
    else if(tab==='Gestão'){c.innerHTML='<p>Carregando gestão…</p>';api('admin').then(a=>{if(!c.isConnected)return;c.innerHTML='<section class="learn-card"><h2>Gestão de conquistas</h2>'+cards(a.rules.map(b=>({...b,earned:false,value:0})))+(!window.ContributionsBridge?'<p><a class="learn-btn" href="/gestao/">Abrir painel completo do servidor</a></p>':'')+'</section><section class="learn-card"><h2>Aprendizes</h2>'+a.people.map(p=>'<article class="learn-step"><div><b>'+esc(p.name)+'</b><small>'+p.stats.learned+' aprendidos · '+p.stats.xp+' XP</small></div>'+btn('Perfil','profile','data-id="'+esc(p.id)+'"')+'</article>').join('')+'</section>'}).catch(e=>{c.textContent=e.message})}
   }
   async function study(id){const s=data.songs.find(x=>x.id===id);if(!s)return;
-   root.innerHTML='<div class="learn-kicker">ESTUDO DO PONTO</div><section class="learn-card learn-listen"><h1>'+esc(s.title)+'</h1><p>Acompanhe a letra durante a escuta e depois pratique no exercício.</p><div id="songPlayer"></div><div class="learn-actions">'+btn('Voltar à trilha','back')+btn('Iniciar exercício','start','data-id="'+esc(id)+'"')+'</div><p id="learnMsg" role="status"></p></section>';
-   window.openLearningPlayer?.(s,[s]); 
+   root.innerHTML='<div class="learn-kicker">ESTUDO DO PONTO</div><section class="learn-card learn-listen"><h1 data-study-title>'+esc(s.title)+'</h1><p>Acompanhe a letra durante a escuta e depois pratique no exercício.</p><div id="songPlayer"></div><div class="learn-actions">'+btn('Voltar à trilha','back')+btn('Iniciar exercício','start','data-id="'+esc(id)+'"')+'</div><p id="learnMsg" role="status"></p></section>';
+   window.learningSongChanged=selected=>{
+    const title=root.querySelector('[data-study-title]');if(!title||!selected)return;
+    title.textContent=selected.title;const startButton=root.querySelector('[data-act="start"]');
+    if(startButton)startButton.dataset.id=selected.id;
+   };
+   window.openLearningPlayer?.(s,[s,...data.songs.filter(x=>x.id!==s.id)]);
    root.querySelector('#cantoLyrics')?.click();
   }
   async function start(id){
@@ -80,7 +85,7 @@
 })();
 
 /* Track authenticated catalog playback. The server verifies elapsed time and unique coverage. */
-window.LessonListening={attach(player,songId){
+window.LessonListening={attach(player,songId,queueOptions={}){
  if(!player||!songId||!window.contributionApi)return;
  let token=null, chain=Promise.resolve(), seeking=false, ending=false, lastTick=0;
  const api=(path,body)=>window.contributionApi('/api/learning/listen/'+path,body);
@@ -95,9 +100,9 @@ window.LessonListening={attach(player,songId){
    const r=await api('tick',{token,...payload});
    if(r.completed){
     token=null;ending=true;
-    const n=document.createElement('div');n.className='learn-toast';n.setAttribute('role','status');
-    n.textContent='Escuta concluída · '+r.songCount+' vez(es) neste ponto'+(r.xp?' · +'+r.xp+' XP':'');
-    document.body.append(n);setTimeout(()=>n.remove(),4500);
+    if(!r.duplicate && r.xp>0 && player.isConnected!==false){
+     window.ListenCelebration.show({xp:r.xp,count:r.songCount,player,...queueOptions});
+    }
    }
   });
  };
@@ -113,4 +118,40 @@ window.LessonListening={attach(player,songId){
   }
   if(Date.now()-lastTick>=8000){lastTick=Date.now();tick()}
  });
+}};
+
+/* A completed listen is celebrated only after the server awards XP. */
+window.ListenCelebration={show({xp,count,player,next,hasNext}){
+ const previous=document.getElementById('listenCelebration');previous?.remove();
+ const dialog=document.createElement('dialog');dialog.id='listenCelebration';dialog.className='listen-celebration';
+ dialog.setAttribute('aria-labelledby','listenCelebrationTitle');
+ const canNext=typeof next==='function'&&Boolean(hasNext?.());
+ dialog.innerHTML='<div class="listen-celebration-sparks" aria-hidden="true">'+Array.from({length:16},(_,i)=>'<i style="--i:'+i+'"></i>').join('')+'</div>'+
+ '<div class="listen-medallion" aria-hidden="true">✦</div><div class="listen-kicker">ESCUTA CONCLUÍDA</div>'+
+ '<h2 id="listenCelebrationTitle">Parabéns!</h2><div class="listen-xp">+'+Number(xp)+' XP</div>'+
+ '<p>Você ganhou '+Number(xp)+' pontos de experiência por ouvir o canto completo.</p>'+
+ '<p class="listen-count">'+Number(count)+' escuta(s) deste ponto</p>'+
+ (canNext?'<label class="listen-auto"><input type="checkbox"> Ouvir próximas músicas em sequência</label>':'')+
+ '<div class="listen-actions">'+(canNext?'<button type="button" data-next>Próxima música →</button>':'')+
+ '<button type="button" data-close>Voltar ao player</button></div>';
+ document.body.append(dialog);
+ let timer=null,remaining=4;
+ const check=dialog.querySelector('input'),advance=dialog.querySelector('[data-next]');
+ const label=advance?.textContent||'';
+ const stop=()=>{if(timer!==null){clearInterval(timer);timer=null}if(advance)advance.textContent=label;remaining=4};
+ const close=()=>{stop();if(dialog.open)dialog.close();dialog.remove()};
+ const go=()=>{close();next?.()};
+ const schedule=()=>{stop();if(!check?.checked)return;
+  advance.textContent=label+' ('+remaining+'s)';
+  timer=setInterval(()=>{remaining--;if(remaining<=0){stop();go()}else advance.textContent=label+' ('+remaining+'s)'},1000);
+ };
+ if(check){
+  try{check.checked=localStorage.getItem('ase-listen-auto-next')==='1'}catch(_){}
+  check.onchange=()=>{try{localStorage.setItem('ase-listen-auto-next',check.checked?'1':'0')}catch(_){}schedule()};
+ }
+ if(advance)advance.onclick=go;
+ dialog.querySelector('[data-close]').onclick=close;
+ dialog.addEventListener('cancel',e=>{e.preventDefault();close()});
+ if(typeof dialog.showModal==='function')dialog.showModal();else dialog.setAttribute('open','');
+ schedule();
 }};

@@ -1,5 +1,11 @@
 # Histórico de versões
 
+## 0.0.69 — Cores e movimento
+
+- Atualizados os controles de favoritos e prática, o player e o painel web para a paleta Amanhecer.
+- Luzes e ondas animadas durante a reprodução, com respeito à preferência de movimento reduzido.
+
+
 ## 0.0.68 — Celebração ao ouvir
 
 - A janela de escuta concluída aparece ao terminar o áudio, sem fazer exercício.

@@ -14,3 +14,24 @@
 .browser-app h2{margin:.1rem 0 .4rem;color:#ffdb83}
 .browser-app p{margin:.35rem 0}
 @media(max-width:620px){.browser-app{align-items:flex-start;flex-direction:column}.browser-app .download-button{width:100%;text-align:center;box-sizing:border-box}}
+
+
+/* Amanhecer: painel web de administração. */
+:root{--bg:#211623;--panel:#3d2637;--gold:#ffbd78;--ink:#fff0df;--muted:#e1c8c8}
+body{background:radial-gradient(ellipse at 85% 12%,#482639,transparent 42%),var(--bg)}
+body header{background:linear-gradient(110deg,#301e30,#482839);border-color:#87536a}
+body main section,body main .song,body main .suggestion-card,body main .song-edit,body main .karaoke,
+body main .app-download,body main .browser-app,body main .contrib-card,body main .contrib-stat,
+body main .contrib-pix,body main .contrib-tabs,body main .admin-tabs{background:#3d2637;border-color:#87536a;color:#fff0df}
+body main .contrib-hero{background:linear-gradient(130deg,#603447,#342131);border-color:#a86b75}
+body main input:not([type=checkbox]),body main select,body main textarea{background:#302032;border-color:#87536a;color:#fff0df}
+body main button,body main .download-button{background:#ffbd78;color:#301a26}
+body main .contrib-secondary,body main .contrib-choice,body main .contrib-tab,body main .admin-tabs button{background:#513044;color:#ffe0c6;border:1px solid #87536a}
+body main .contrib-tab[aria-pressed=true],body main .admin-tabs button[aria-pressed=true],body main .contrib-choice.selected{background:#ffbd78;color:#301a26}
+body main .contrib-badge.paid{background:#205c38;color:#d4ffd8}
+body main .app-download h2,body main .browser-app h2{color:#ffd1a2}
+body main .app-download,body main .browser-app{animation:panel-arrive .35s ease-out both}
+body main button,body main .download-button{transition:transform .18s,background .18s}
+body main button:active,body main .download-button:active{transform:scale(.97)}
+@keyframes panel-arrive{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){body main .app-download,body main .browser-app{animation:none}body main button,body main .download-button{transition:none}}

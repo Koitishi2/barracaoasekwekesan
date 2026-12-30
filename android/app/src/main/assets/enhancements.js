@@ -28,7 +28,20 @@
  function uploadQueue(){if(document.body.dataset.page!=='songs'||!window.Recordings||!document.querySelector('#cloudStatus'))return;let pending=[];try{pending=JSON.parse(Recordings.list()).filter(x=>x.published&&x.syncState!=='synced')}catch(e){}let box=document.querySelector('#uploadQueue');if(!box){box=document.createElement('p');box.id='uploadQueue';box.className='upload-queue';document.querySelector('#cloudStatus').after(box)}const message=pending.length?pending.length+' gravação(ões) aguardando envio. A fila fica salva neste aparelho.':'Fila de envios vazia.';if(box.textContent!==message)box.textContent=message;box.dataset.count=String(pending.length)}
  function playerEnhance(){
   const player=document.querySelector('#cantoAudio'),actions=document.querySelector('.canto-actions');if(!player||!actions||player===activePlayer)return;activePlayer=player;loopStart=null;loopEnd=null;
-  const saveTools=document.createElement('div');saveTools.className='player-save-tools';const favoriteBtn=document.createElement('button');favoriteBtn.type='button';favoriteBtn.className='player-save';favoriteBtn.textContent=get().includes(player.dataset.songId)?'★ Nos favoritos':'☆ Salvar nos favoritos';favoriteBtn.onclick=()=>favoriteBtn.textContent=favorite(player.dataset.songId)?'★ Nos favoritos':'☆ Salvar nos favoritos';const practiceBtn=document.createElement('button');practiceBtn.type='button';practiceBtn.className='player-save';practiceBtn.textContent=practiceGet().includes(player.dataset.songId)?'✓ Na minha prática':'＋ Adicionar à prática';practiceBtn.onclick=()=>practiceBtn.textContent=practiceToggle(player.dataset.songId)?'✓ Na minha prática':'＋ Adicionar à prática';saveTools.append(favoriteBtn,practiceBtn);
+  const saveTools=document.createElement('div');saveTools.className='player-save-tools';
+  const makeSave=(isFavorite)=>{
+   const button=document.createElement('button');button.type='button';button.className='player-save '+(isFavorite?'save-favorite':'save-practice');
+   const contains=()=> (isFavorite?get():practiceGet()).includes(player.dataset.songId);
+   const render=()=>{const on=contains();button.setAttribute('aria-pressed',String(on));button.textContent=isFavorite?(on?'★ Nos favoritos':'☆ Salvar nos favoritos'):(on?'✓ Na minha prática':'＋ Adicionar à prática')};
+   button.onclick=()=>{(isFavorite?favorite:practiceToggle)(player.dataset.songId);render();button.classList.remove('save-feedback');void button.offsetWidth;button.classList.add('save-feedback')};
+   render();return button;
+  };
+  saveTools.append(makeSave(true),makeSave(false));
+  const panel=player.closest('.canto-player');
+  if(panel){
+   const update=()=>panel.classList.toggle('is-playing',!player.paused&&!player.ended);
+   player.addEventListener('play',update);player.addEventListener('pause',update);player.addEventListener('ended',update);update();
+  }
   const loop=document.createElement('button');loop.type='button';loop.className='loop-ab';loop.textContent='A–B';loop.setAttribute('aria-label','Repetir um trecho da música');
   const status=document.createElement('p');status.className='loop-status';status.setAttribute('role','status');status.textContent='Toque em A–B para marcar o início e depois o fim.';
   const report=document.createElement('details');report.className='suggestion-box';report.innerHTML='<summary>Sugerir correção da letra</summary><p>Envie uma sugestão para a equipe revisar. Ela não altera o canto publicado automaticamente.</p><textarea maxlength="1000" aria-label="Sua sugestão de correção" placeholder="Escreva o verso e a correção sugerida"></textarea><button type="button" class="rec-btn">Enviar sugestão</button><span class="suggestion-status" role="status"></span>';

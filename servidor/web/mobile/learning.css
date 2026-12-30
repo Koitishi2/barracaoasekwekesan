@@ -242,3 +242,59 @@ body .brand .pwa-install-btn,body .brand .android-apk-download,body .brand .reco
 .listen-medallion .house-emblem{z-index:1;border:1px solid #f5c270;box-shadow:0 0 16px #ffab4766;animation:emblem-breathe 2.6s ease-in-out infinite}
 .learn-result-icon.has-house-emblem{background:transparent;box-shadow:none;width:112px;height:112px}
 @media(prefers-reduced-motion:reduce){.listen-medallion .house-emblem,.learn-result-icon{animation:none!important}}
+
+
+/* Amanhecer: controles do player e movimento compartilhados pelo app e pela web. */
+.canto-player .player-save-tools{display:flex;justify-content:center;flex-wrap:wrap;gap:8px;padding:8px 10px 3px}
+.canto-player .player-save,.canto-player .canto-controls button,.canto-player .canto-actions button,.canto-player .canto-actions select,.canto-player .loop-ab{
+  background:#513044!important;border:1px solid #a86b82!important;color:#ffe6ce!important;
+  box-shadow:inset 0 1px #ffffff12;transition:background .2s,border-color .2s,transform .2s;
+}
+.canto-player .player-save{margin:0;min-height:44px;padding:8px 15px;font-weight:700;border-radius:999px}
+.canto-player .player-save[aria-pressed=true],.canto-player .canto-controls button.active,.canto-player .loop-ab.active{
+  background:#ffbd78!important;border-color:#ffd09b!important;color:#301a26!important;
+}
+.canto-player .canto-controls .canto-play{background:linear-gradient(145deg,#ffd39a,#f18d88)!important;color:#301a26!important;border-color:#ffd09b!important;box-shadow:0 0 18px #f18d8855}
+.canto-player .canto-timeline input,.canto-player .canto-actions select{accent-color:#ffbd78}
+.canto-player .suggestion-box{background:#382538;border-color:#87536a}
+.canto-player .loop-status{color:#e1c8c8}
+.favorite,.enhance-filters button,.reading-size select,.player-save-tools .player-save{
+  background:#513044;border-color:#a86b82;color:#ffe6ce
+}
+.enhance-filters button.active,.enhance-filters button[aria-pressed=true]{background:#ffbd78;color:#301a26;border-color:#ffd09b}
+.canto-player .canto-immersive-stage{
+  background:radial-gradient(ellipse at 18% 45%,#593363,transparent 58%),radial-gradient(ellipse at 90% 32%,#843e69,transparent 54%),#302039!important;
+  border-color:#a273a3!important;background-size:125% 125%!important
+}
+.canto-player.is-playing .canto-immersive-stage{animation:aurora-light 5s ease-in-out infinite alternate}
+.canto-player.is-playing .wave{animation:aurora-wave .72s ease-in-out infinite alternate;transform-origin:center}
+.canto-player.is-playing .canto-play{animation:aurora-play 1.7s ease-in-out infinite}
+.canto-player{animation:aurora-enter .32s ease-out both}
+.canto-player .save-feedback{animation:aurora-save .4s ease-out}
+.canto-player button:active,.enhance-filters button:active,.favorite:active{transform:scale(.96)}
+#nav button.active{animation:aurora-save .35s ease-out}
+@keyframes aurora-light{from{background-position:0% 30%}to{background-position:100% 75%}}
+@keyframes aurora-wave{from{transform:scaleY(.82);opacity:.8}to{transform:scaleY(1.08);opacity:1}}
+@keyframes aurora-play{50%{box-shadow:0 0 25px #f18d8888}}
+@keyframes aurora-enter{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+@keyframes aurora-save{40%{transform:scale(1.07)}to{transform:scale(1)}}
+@media(prefers-reduced-motion:reduce){
+  .canto-player,.canto-player.is-playing .canto-immersive-stage,.canto-player.is-playing .wave,.canto-player.is-playing .canto-play,.canto-player .save-feedback,#nav button.active{animation:none!important}
+  .canto-player button{transition:none!important}
+}
+
+body[data-page=home] .home-welcome{background:radial-gradient(ellipse at 92% 15%,#60384e,transparent 48%),linear-gradient(140deg,#462839,#302032);border-color:#87536a}
+.home-welcome:after{animation:aurora-ring 4s ease-in-out infinite}
+.home-offline,.recording-level,.download-progress,.backup-panel,.suggestion-box{background:#382538;border-color:#87536a}
+.home-offline-icon,.home-offline button{background:#513044;color:#ffbd78;border-color:#a86b82}
+.home-offline b,.recording-level>div,.download-progress label{color:#fff0df}
+.home-offline small,.recording-level small,.recording-level>div span,.download-progress small{color:#e1c8c8}
+.recording-level progress,.download-progress progress{background:#281b2a;border-color:#87536a;accent-color:#ffbd78}
+.recording-level progress::-webkit-progress-bar,.download-progress progress::-webkit-progress-bar{background:#281b2a}
+.recording-level progress::-webkit-progress-value,.download-progress progress::-webkit-progress-value{background:linear-gradient(90deg,#a568a6,#f18d88,#ffbd78)}
+main>.home-welcome,.learn-hero,.contrib-hero{animation:aurora-enter .35s ease-out both}
+#nav button.active .ico{animation:aurora-save .4s ease-out}
+@keyframes aurora-ring{50%{transform:scale(1.08);opacity:.65}}
+@media(prefers-reduced-motion:reduce){
+ .home-welcome:after,main>.home-welcome,.learn-hero,.contrib-hero,#nav button.active .ico{animation:none!important}
+}

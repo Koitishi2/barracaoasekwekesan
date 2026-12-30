@@ -1,5 +1,11 @@
 # Histórico de versões
 
+## 0.0.68 — Celebração ao ouvir
+
+- A janela de escuta concluída aparece ao terminar o áudio, sem fazer exercício.
+- A pontuação é exibida quando validada pelo servidor.
+
+
 ## 0.0.67 — Emblema consistente
 
 - Unificada a marca animada nos resultados de escuta e exercício.

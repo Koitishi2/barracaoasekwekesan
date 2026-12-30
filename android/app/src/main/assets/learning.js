@@ -154,13 +154,13 @@ document.addEventListener?.('error',e=>{if(e.target?.classList?.contains('house-
  };
 })();
 
-/* Track authenticated catalog playback. The server verifies elapsed time and unique coverage. */
+/* Listening is independent of the learning exercises. XP is verified by the server. */
 window.LessonListening={attach(player,songId,queueOptions={}){
- if(!player||!songId||!window.contributionApi)return;
- let token=null, chain=Promise.resolve(), seeking=false, ending=false, lastTick=0, advanced=false;
+ if(!player||!songId)return;
+ let token=null, chain=Promise.resolve(), seeking=false, ending=false, lastTick=0, finishing=false, presented=false, completion=null;
  const api=(path,body)=>window.contributionApi('/api/learning/listen/'+path,body);
  const enqueue=fn=>{chain=chain.then(fn).catch(()=>{token=null})};
- const ready=()=>window.CloudSync?.configured();
+ const ready=()=>Boolean(window.contributionApi && window.CloudSync?.configured() && queueOptions.track!==false);
  const start=()=>{if(!ready())return;enqueue(async()=>{if(!token){const r=await api('start',{songId});token=r.token;ending=false}})};
  const tick=(options={})=>{
   if(!ready()||!Number.isFinite(player.currentTime))return;
@@ -168,47 +168,50 @@ window.LessonListening={attach(player,songId,queueOptions={}){
   enqueue(async()=>{
    if(!token)return;
    const r=await api('tick',{token,...payload});
-   if(r.completed){
-    token=null;ending=true;
-    if(queueOptions.continuous?.() && queueOptions.hasNext?.() && !r.duplicate && r.xp>0 && player.isConnected!==false){
-     const notice=document.createElement('div');notice.className='learn-toast';notice.setAttribute('role','status');notice.textContent='Escuta concluída · +'+r.xp+' XP';document.body.append(notice);setTimeout(()=>notice.remove(),2800);
-    }
-    if(!(queueOptions.continuous?.() && queueOptions.hasNext?.()) && !r.duplicate && r.xp>0 && player.isConnected!==false){
-     window.ListenCelebration.show({xp:r.xp,count:r.songCount,player,...queueOptions});
-    }
-   }
+   if(r.completed){token=null;ending=true;completion=r}
   });
  };
- player.addEventListener('playing',()=>{start();lastTick=Date.now();tick({seek:true})});
+ const finish=()=>{
+  if(finishing||presented)return;
+  finishing=true;ending=true;
+  tick({ended:true,playing:false});
+  chain.then(()=>{
+   if(presented||player.isConnected===false)return;
+   presented=true;
+   const r=completion, awarded=Boolean(r?.completed&&!r.duplicate&&r.xp>0);
+   if(queueOptions.continuous?.()&&queueOptions.hasNext?.()){
+    if(awarded){
+     const notice=document.createElement('div');notice.className='learn-toast';notice.setAttribute('role','status');notice.textContent='Escuta concluída · +'+r.xp+' XP';document.body.append(notice);setTimeout(()=>notice.remove(),2800);
+    }
+    queueOptions.next?.(true);return;
+   }
+   window.ListenCelebration?.show({player,...queueOptions,xp:awarded?r.xp:0,count:r?.songCount??null,verified:awarded,duplicate:Boolean(r?.duplicate)});
+  });
+ };
+ const reset=()=>{token=null;ending=false;finishing=false;presented=false;completion=null};
+ player.addEventListener('playing',()=>{if(presented&&player.currentTime<2)reset();start();lastTick=Date.now();tick({seek:true})});
  player.addEventListener('pause',()=>{if(!player.ended)tick()});
  player.addEventListener('seeking',()=>{seeking=true});
- player.addEventListener('seeked',()=>{seeking=false;if(ending&&player.currentTime<2&&!player.paused)start();tick({seek:true})});
- player.addEventListener('ended',()=>{
-  tick({ended:true,playing:false});
-  if(queueOptions.continuous?.() && queueOptions.hasNext?.()){
-   chain.finally(()=>{if(!advanced && player.isConnected!==false){advanced=true;queueOptions.next?.(true)}});
-  }
- });
+ player.addEventListener('seeked',()=>{seeking=false;if(presented&&player.currentTime<2&&!player.paused)reset();if(!ending)tick({seek:true})});
+ player.addEventListener('ended',finish);
  player.addEventListener('timeupdate',()=>{
   if(seeking||player.paused)return;
-  if(player.loop&&Number.isFinite(player.duration)&&player.currentTime>=player.duration-.3&&!ending){
-   ending=true;tick({ended:true,playing:false});return;
-  }
+  if(player.loop&&Number.isFinite(player.duration)&&player.currentTime>=player.duration-.3){finish();return}
   if(Date.now()-lastTick>=8000){lastTick=Date.now();tick()}
  });
 }};
 
-/* A completed listen is celebrated only after the server awards XP. */
-window.ListenCelebration={show({xp,count,player,next,hasNext,nextTitle,nextInfo}){
+window.ListenCelebration={show({xp=0,count=null,verified=xp>0,duplicate=false,player,next,hasNext,nextTitle,nextInfo}){
  const previous=document.getElementById('listenCelebration');previous?.remove();
  const dialog=document.createElement('dialog');dialog.id='listenCelebration';dialog.className='listen-celebration';
  dialog.setAttribute('aria-labelledby','listenCelebrationTitle');
  const canNext=typeof next==='function'&&Boolean(hasNext?.());
  dialog.innerHTML='<div class="listen-celebration-sparks" aria-hidden="true">'+Array.from({length:16},(_,i)=>'<i style="--i:'+i+'"></i>').join('')+'</div>'+
  '<div class="listen-medallion" aria-hidden="true"><span class="listen-orbit"></span>'+window.HouseEmblem()+'<span class="listen-shine"></span></div><div class="listen-kicker">ESCUTA CONCLUÍDA</div>'+
- '<h2 id="listenCelebrationTitle">Parabéns!</h2><div class="listen-xp">+'+Number(xp)+' XP</div>'+
- '<p>Você ganhou '+Number(xp)+' pontos de experiência por ouvir o canto completo.</p>'+
- '<p class="listen-count">'+Number(count)+' escuta(s) deste ponto</p>'+
+ '<h2 id="listenCelebrationTitle">Parabéns!</h2>'+
+ (verified?'<div class="listen-xp">+'+Number(xp)+' XP</div><p>Você ganhou '+Number(xp)+' pontos de experiência por ouvir o canto completo.</p>':
+ '<p>'+(duplicate?'Esta escuta já foi registrada.':'Reprodução concluída. A pontuação desta escuta não foi confirmada.')+'</p>')+
+ (count!==null?'<p class="listen-count">'+Number(count)+' escuta(s) deste ponto</p>':'')+
  (canNext?'<p class="listen-question">A próxima música é</p><p class="listen-next-title" data-next-title></p><p class="listen-next-info" data-next-info></p><p>Deseja ouvir?</p><label class="listen-auto"><input type="checkbox"> Ouvir próximas músicas em sequência</label>':'')+
  '<div class="listen-actions">'+(canNext?'<button type="button" data-next>Ouvir próxima música →</button><button type="button" data-all>▶ Ouvir todas em sequência</button>':'')+
  '<button type="button" data-close>Voltar ao player</button></div>';

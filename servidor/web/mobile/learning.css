@@ -196,3 +196,11 @@ body .brand .pwa-install-btn,body .brand .android-apk-download,body .brand .reco
 @keyframes listen-glow{50%{box-shadow:0 0 32px #f8a65dbb}}
 @keyframes listen-spark{0%{opacity:0;transform:translateY(-15px) rotate(0)}20%{opacity:1}100%{opacity:0;transform:translateY(170px) rotate(240deg)}}
 @media(prefers-reduced-motion:reduce){.listen-celebration,.listen-medallion,.listen-xp,.listen-celebration-sparks i{animation:none!important}}
+
+.playlist-tools{display:flex;gap:4px;flex-wrap:wrap}
+.playlist-tools button{border:1px solid #916674;background:#352330;color:#ffd08e;border-radius:8px;min-width:32px;min-height:36px;cursor:pointer}
+.playlist-add{margin:4px;max-width:100%;text-align:left}
+.playlist-panel input[type=search]{display:block;width:100%;box-sizing:border-box;margin:8px 0;padding:11px;border-radius:10px;background:#271e29;color:#fff0d4;border:1px solid #916674}
+.playlist-panel button:disabled{opacity:.5;cursor:default}
+.listen-question{font-weight:700;color:#ffcb86}
+.listen-actions [data-all]{border-color:#d8a35e;color:#ffd08e}

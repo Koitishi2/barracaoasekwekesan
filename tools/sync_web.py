@@ -6,7 +6,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ANDROID = ROOT / "android/app/src/main/assets"
 WEB = ROOT / "servidor/web/mobile"
 GRADLE = ROOT / "android/app/build.gradle"
-WEB_REVISION = "amanhecer2"
+WEB_REVISION = "amanhecer3"
 SHARED = (
     "abertura.mp4", "alignment.js", "app.js", "arte.jpg", "auth-gate.css",
     "auth-gate.js", "calendar.js", "contributions-adapter.js", "contributions-ui.js",
@@ -114,4 +114,3 @@ def main():
     if args.check and changed: sys.exit(1)
 
 if __name__ == "__main__": main()
-

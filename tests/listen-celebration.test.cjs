@@ -26,3 +26,11 @@ test('last song has no next action',()=>{
  assert.doesNotMatch(x.dialog.innerHTML,/data-next/);
  x.dialog.controls['[data-close]'].onclick();assert.equal(x.dialog.removed,true);
 });
+
+test('continuous button starts sequential mode',()=>{
+ const x=setup();let mode=null;x.show({xp:2,count:1,hasNext:()=>true,next:v=>{mode=v}});
+ assert.match(x.dialog.innerHTML,/Ouvir todas em sequência/);
+ // The button is supplied by the DOM in the browser.
+ assert.match(x.dialog.innerHTML,/data-all/);
+ x.dialog.controls['[data-next]'].onclick();assert.equal(mode,false);
+});

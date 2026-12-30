@@ -78,3 +78,7 @@ A partir da versão 0.0.62, o app consulta somente a Release estável mais recen
 ## Cartela de contribuição
 
 Entre com uma conta para consultar a cartela. Administradores configuram o Pix e confirmam os pagamentos manualmente. As contas existentes aparecem no painel. [Prévia visual](docs/previa-contribuicoes.png).
+
+## Playlist e reprodução contínua
+
+Em Aprender → Playlist, selecione até 100 pontos, organize a ordem e reproduza em sequência. A lista é salva por conta no servidor e compartilhada entre Android e web. Ao concluir uma escuta validada, a janela permite ouvir a próxima ou seguir em sequência. A prévia interativa está em `tests/listen-preview.html?preview=1`.

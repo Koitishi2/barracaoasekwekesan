@@ -51,6 +51,8 @@ def initialize(db):
     CREATE TABLE IF NOT EXISTS learning_challenges(
       token TEXT PRIMARY KEY, user_id TEXT NOT NULL, song_id TEXT NOT NULL,
       questions TEXT NOT NULL, expires INTEGER NOT NULL, created INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS learning_playlists(
+      user_id TEXT PRIMARY KEY REFERENCES users(id), songs TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS learning_events_week ON learning_events(week,user_id);
     """)
 
@@ -131,6 +133,20 @@ def handle(h, method, path, connect):
                 if 200<=status<300:db.commit()
                 else:db.rollback()
                 return h.reply(status,body)
+            if path=="/api/learning/playlist":
+                if method=="GET":
+                    row=db.execute("SELECT songs FROM learning_playlists WHERE user_id=?",(uid,)).fetchone()
+                    ids=json.loads(row["songs"]) if row else []
+                    available={s["id"]:s for s in catalog(db)}
+                    return committed_reply(200,{"songs":[available[i] for i in ids if i in available]})
+                if method=="POST":
+                    ids=data.get("ids")
+                    if not isinstance(ids,list) or len(ids)>100 or any(not isinstance(i,str) for i in ids) or len(set(ids))!=len(ids):
+                        raise ValueError("Lista de músicas inválida.")
+                    available={s["id"] for s in catalog(db)}
+                    if any(i not in available for i in ids):raise ValueError("Uma música não está mais disponível.")
+                    db.execute("INSERT INTO learning_playlists(user_id,songs) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET songs=excluded.songs",(uid,json.dumps(ids)))
+                    return committed_reply(200,{"saved":True})
             if method=="GET" and path=="/api/learning/home":
                 songs=catalog(db)
                 progress={r["song_id"]:{"passes":r["passes"],"due":r["due"]} for r in db.execute("SELECT * FROM learning_progress WHERE user_id=?",(uid,))}

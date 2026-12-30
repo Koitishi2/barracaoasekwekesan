@@ -233,3 +233,12 @@ body .brand .pwa-install-btn,body .brand .android-apk-download,body .brand .reco
 
 .learn-sync{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;color:#dbb9cb;font-size:13px;margin:10px 0}
 [data-catalog-search]{display:block;width:100%;box-sizing:border-box;margin:8px 0;padding:11px;background:#291c30;border:1px solid #a875a9;border-radius:10px;color:#fff0df}
+
+
+/* A imagem é um recurso explícito, com marca vetorial de reserva. */
+.house-emblem{display:block;position:relative;width:92px;height:92px;border-radius:50%;overflow:hidden;flex:none}
+.house-emblem-fallback,.house-emblem-image{position:absolute;inset:0;width:100%;height:100%;display:block}
+.house-emblem-image{object-fit:cover;border-radius:50%}
+.listen-medallion .house-emblem{z-index:1;border:1px solid #f5c270;box-shadow:0 0 16px #ffab4766;animation:emblem-breathe 2.6s ease-in-out infinite}
+.learn-result-icon.has-house-emblem{background:transparent;box-shadow:none;width:112px;height:112px}
+@media(prefers-reduced-motion:reduce){.listen-medallion .house-emblem,.learn-result-icon{animation:none!important}}

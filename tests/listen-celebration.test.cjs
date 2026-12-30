@@ -12,7 +12,7 @@ function setup(){
 }
 test('awarded XP opens modal and next closes it',()=>{
  const x=setup();let next=0;x.show({xp:2,count:10,hasNext:()=>true,next:()=>next++});
- assert.equal(x.dialog.open,true);assert.match(x.dialog.innerHTML,/\+2 XP/);
+ assert.equal(x.dialog.open,true);assert.match(x.dialog.innerHTML,/\+2 XP/);assert.match(x.dialog.innerHTML,/house-emblem-image/);assert.doesNotMatch(x.dialog.innerHTML,/✦/);
  x.dialog.controls['[data-next]'].onclick();assert.equal(next,1);assert.equal(x.dialog.removed,true);
 });
 test('sequence preference counts down and advances once',()=>{

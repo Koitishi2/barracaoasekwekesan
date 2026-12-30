@@ -1,4 +1,9 @@
 'use strict';
+
+// A mesma marca aparece na escuta e no resultado dos exercícios.
+const houseLogoUrl=document.currentScript?.src?new URL("logo.png",document.currentScript.src).href:"logo.png";
+window.HouseEmblem=()=>'<span class="house-emblem" aria-hidden="true"><svg class="house-emblem-fallback" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="houseGold" x2="0" y2="1"><stop stop-color="#ffe1a0"/><stop offset="1" stop-color="#bd6c27"/></linearGradient></defs><circle cx="50" cy="50" r="48" fill="#251222" stroke="#e7ad61" stroke-width="2"/><g fill="none" stroke-linecap="round"><path d="M28 83 Q12 65 21 42 Q26 24 40 27 M72 83 Q88 65 79 42 Q74 24 60 27" stroke="url(#houseGold)" stroke-width="8"/><path d="M40 27l5 3-5 3 M60 27l-5 3 5 3" stroke="#f5c477" stroke-width="3"/><path d="M50 22v61 M44 38q17 5 2 11t4 13" stroke="url(#houseGold)" stroke-width="4"/></g><g fill="#d49242"><ellipse cx="44" cy="84" rx="5" ry="7"/><ellipse cx="56" cy="84" rx="5" ry="7"/></g></svg><img class="house-emblem-image" src="'+houseLogoUrl+'" alt=""></span>';
+document.addEventListener?.('error',e=>{if(e.target?.classList?.contains('house-emblem-image'))e.target.remove()},true);
 (() => {
  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const art='<svg class="learn-art" viewBox="0 0 200 170" aria-hidden="true"><defs><linearGradient id="wood" x2="1" y2="1"><stop stop-color="#ffda83"/><stop offset="1" stop-color="#a45e28"/></linearGradient></defs><g class="ring" fill="none" stroke="#d5ac59" opacity=".55"><circle cx="108" cy="83" r="71"/><circle cx="108" cy="83" r="58"/><path d="M12 84h180M108 4v160M32 25l151 116M32 143 182 24"/></g><g transform="rotate(-12 105 88)"><g class="drum-motion"><path d="M55 46 70 136 Q104 151 140 135 L155 46Z" fill="url(#wood)" stroke="#56371c" stroke-width="3"/><path d="M60 58 80 134 91 62 107 141 124 62 137 132 150 58" fill="none" stroke="#684022" stroke-width="4"/><ellipse cx="105" cy="46" rx="50" ry="17" fill="#f4d49b" stroke="#82522a" stroke-width="5"/><path d="M68 130q37 17 73-1" fill="none" stroke="#6c4024" stroke-width="6"/></g></g></svg>';
@@ -130,7 +135,7 @@
       const r=await api('complete',{token:q.token,answers});if(!root.isConnected)return;
       const won=r.correct===r.total;
       root.querySelectorAll('audio').forEach(a=>a.pause());
-      root.innerHTML='<section class="learn-card learn-result '+(won?'success':'retry')+'" role="status" tabindex="-1"><div class="learn-result-icon" aria-hidden="true">'+(won?'★':'↻')+'</div><div class="learn-kicker">RESULTADO DA ETAPA</div><h1>'+(won?'Muito bem!':'Vamos praticar mais')+'</h1><p>Você acertou '+r.correct+' de '+r.total+' perguntas.</p><div class="learn-result-xp">'+(r.xp>0?'+'+r.xp+' XP':'0 XP')+'</div><p>'+(won?(r.xp>0?'Pontuação adicionada ao seu perfil.':'Etapa concluída. Nenhum XP adicional nesta revisão.'):'Ouça o ponto novamente e tente outra vez.')+'</p><div class="learn-actions">'+(!won?btn('Tentar novamente','study','data-id="'+esc(id)+'"'):'')+btn('Voltar à trilha','back')+'</div></section>';
+      root.innerHTML='<section class="learn-card learn-result '+(won?'success':'retry')+'" role="status" tabindex="-1"><div class="learn-result-icon '+(won?'has-house-emblem':'')+'" aria-hidden="true">'+(won?window.HouseEmblem():'↻')+'</div><div class="learn-kicker">RESULTADO DA ETAPA</div><h1>'+(won?'Muito bem!':'Vamos praticar mais')+'</h1><p>Você acertou '+r.correct+' de '+r.total+' perguntas.</p><div class="learn-result-xp">'+(r.xp>0?'+'+r.xp+' XP':'0 XP')+'</div><p>'+(won?(r.xp>0?'Pontuação adicionada ao seu perfil.':'Etapa concluída. Nenhum XP adicional nesta revisão.'):'Ouça o ponto novamente e tente outra vez.')+'</p><div class="learn-actions">'+(!won?btn('Tentar novamente','study','data-id="'+esc(id)+'"'):'')+btn('Voltar à trilha','back')+'</div></section>';
       const result=root.querySelector('.learn-result');result.focus({preventScroll:true});result.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'center'});
      }
      catch(err){status.textContent=err.message;button.disabled=false}
@@ -200,7 +205,7 @@ window.ListenCelebration={show({xp,count,player,next,hasNext,nextTitle,nextInfo}
  dialog.setAttribute('aria-labelledby','listenCelebrationTitle');
  const canNext=typeof next==='function'&&Boolean(hasNext?.());
  dialog.innerHTML='<div class="listen-celebration-sparks" aria-hidden="true">'+Array.from({length:16},(_,i)=>'<i style="--i:'+i+'"></i>').join('')+'</div>'+
- '<div class="listen-medallion" aria-hidden="true"><span class="listen-orbit"></span><span class="listen-emblem"></span><span class="listen-shine"></span></div><div class="listen-kicker">ESCUTA CONCLUÍDA</div>'+
+ '<div class="listen-medallion" aria-hidden="true"><span class="listen-orbit"></span>'+window.HouseEmblem()+'<span class="listen-shine"></span></div><div class="listen-kicker">ESCUTA CONCLUÍDA</div>'+
  '<h2 id="listenCelebrationTitle">Parabéns!</h2><div class="listen-xp">+'+Number(xp)+' XP</div>'+
  '<p>Você ganhou '+Number(xp)+' pontos de experiência por ouvir o canto completo.</p>'+
  '<p class="listen-count">'+Number(count)+' escuta(s) deste ponto</p>'+

@@ -6,7 +6,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ANDROID = ROOT / "android/app/src/main/assets"
 WEB = ROOT / "servidor/web/mobile"
 GRADLE = ROOT / "android/app/build.gradle"
-WEB_REVISION = "amanhecer5"
+WEB_REVISION = "amanhecer6"
 SHARED = (
     "abertura.mp4", "alignment.js", "app.js", "arte.jpg", "auth-gate.css",
     "auth-gate.js", "calendar.js", "contributions-adapter.js", "contributions-ui.js",
@@ -89,7 +89,7 @@ self.addEventListener('fetch', event => {
   }
   event.respondWith(caches.match(request).then(cached => cached || fetch(request)));
 });
-""" % (json.dumps("ase-kwe-kesan-web-"+str(code)+"-phone2-listen3"), json.dumps(static, ensure_ascii=False))
+""" % (json.dumps("ase-kwe-kesan-web-"+str(code)+"-"+WEB_REVISION), json.dumps(static, ensure_ascii=False))
     out["sw.js"] = sw.encode()
     return out
 

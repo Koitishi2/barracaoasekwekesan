@@ -1,5 +1,11 @@
 # Histórico de versões
 
+## 0.0.67 — Emblema consistente
+
+- Unificada a marca animada nos resultados de escuta e exercício.
+- Imagem explícita com reserva vetorial e atualização do cache web.
+- Auditoria de navegação, playlist, player, resultado e controles de conclusão em navegador de teste.
+
 ## 0.0.66 — Playlist e catálogo atualizado
 
 - Corrigida a criação de playlists nomeadas e o erro de busca.

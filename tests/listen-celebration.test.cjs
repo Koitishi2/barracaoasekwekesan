@@ -3,7 +3,7 @@ const source=fs.readFileSync('android/app/src/main/assets/learning.js','utf8');
 function setup(){
  const storage=new Map(),timers=new Map();let serial=0,dialog;
  const document={body:{append(d){dialog=d}},getElementById(){return null},createElement(){
-  const controls={input:{checked:false},'[data-next]':{textContent:'Próxima música →'},'[data-close]':{}};
+  const controls={input:{checked:false},'[data-next]':{textContent:'Próxima música →'},'[data-close]':{},'[data-all]':{}};
   return {open:false,attributes:{},setAttribute(k,v){this.attributes[k]=v},showModal(){this.open=true},close(){this.open=false},remove(){this.removed=true},addEventListener(k,f){this[k]=f},querySelector(k){return controls[k]||null},controls};
  }};
  const context={window:{addEventListener(){}},document,localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},setInterval:f=>{timers.set(++serial,f);return serial},clearInterval:id=>timers.delete(id)};
@@ -32,5 +32,5 @@ test('continuous button starts sequential mode',()=>{
  assert.match(x.dialog.innerHTML,/Ouvir todas em sequência/);
  // The button is supplied by the DOM in the browser.
  assert.match(x.dialog.innerHTML,/data-all/);
- x.dialog.controls['[data-next]'].onclick();assert.equal(mode,false);
+ x.dialog.controls['[data-all]'].onclick();assert.equal(mode,true);
 });

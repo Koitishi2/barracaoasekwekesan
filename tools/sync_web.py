@@ -54,16 +54,21 @@ def outputs():
     html = html.replace('<script src="toques-ui.js"></script>', "")
     html = replace_once(html, "</head>", '<meta name="theme-color" content="#071a12"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Asé Kwe Kesan"><link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png"><link rel="manifest" href="app.webmanifest"><link rel="stylesheet" href="pwa.css"></head>')
     html = replace_once(html, '<div class="account-indicator"', '<button id="pwaInstall" class="pwa-install-btn" type="button">Adicionar à tela inicial</button><a id="androidApkDownload" class="android-apk-download" href="/" hidden>Baixar APK para Android</a><div class="account-indicator"')
-    html = replace_once(html, '<main id="main">', '<section id="pwaInstallHelp" class="pwa-help-overlay" role="dialog" aria-modal="true" aria-labelledby="pwaInstallTitle" hidden><div class="pwa-help-card"><h2 id="pwaInstallTitle">Acesso rápido no iPhone</h2><p id="pwaInstallSteps"></p><button id="pwaInstallClose" class="rec-btn" type="button">Entendi</button></div></section>\n<main id="main">')
+    help_html = (ROOT / "tools/templates/pwa-install-help.html").read_text(encoding="utf-8")
+    html = replace_once(html, '<main id="main">', help_html + '\n<main id="main">')
     html = replace_once(html, '<script src="intro.js">', '<script src="portable-backup.js"></script><script src="browser-bridge.js"></script><script src="web-version.js"></script><script src="intro.js">')
     html = replace_once(html, '<script src="update-notice.js">', '<script src="web-updates.js"></script><script src="pwa.js"></script><script src="update-notice.js">')
     html = re.sub(r'((?:src|href)=")([^"]+\.(?:js|css))(")', lambda m: m[1]+m[2]+"?v="+str(code)+"-"+WEB_REVISION+m[3], html)
+    asset_revisions = {"pwa.css": "install2", "pwa.js": "install2", "recovery-ui.js": "phone2"}
+    for asset, revision in asset_revisions.items():
+        html = html.replace(asset + "?v=" + str(code) + "-" + WEB_REVISION,
+                            asset + "?v=" + str(code) + "-" + revision)
     out["index.html"] = html.encode()
     out["web-version.js"] = ("window.ASE_WEB_VERSION="+json.dumps({"versionCode":code,"versionName":name},ensure_ascii=False)+";\n").encode()
     out["release.json"] = (json.dumps({"versionCode":code,"versionName":name},ensure_ascii=False)+"\n").encode()
     static = ["./", "./index.html", "./app.webmanifest", "./icons/icon-180.png", "./icons/icon-192.png", "./icons/icon-512.png"]
     for file in sorted(set(SHARED) | {"browser-bridge.js","web-version.js","web-updates.js","portable-backup.js","pwa.js","pwa.css"}):
-        static.append("./"+file+("?v="+str(code)+"-"+WEB_REVISION if file.endswith((".js",".css")) else ""))
+        static.append("./"+file+("?v="+str(code)+"-"+asset_revisions.get(file, WEB_REVISION) if file.endswith((".js",".css")) else ""))
     sw = """const CACHE_NAME = %s;
 const SHELL = %s;
 self.addEventListener('install', event => {
@@ -84,7 +89,7 @@ self.addEventListener('fetch', event => {
   }
   event.respondWith(caches.match(request).then(cached => cached || fetch(request)));
 });
-""" % (json.dumps("ase-kwe-kesan-web-"+str(code)+"-"+WEB_REVISION), json.dumps(static, ensure_ascii=False))
+""" % (json.dumps("ase-kwe-kesan-web-"+str(code)+"-phone2"), json.dumps(static, ensure_ascii=False))
     out["sw.js"] = sw.encode()
     return out
 

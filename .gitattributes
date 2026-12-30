@@ -4,3 +4,8 @@ gradlew text eol=lf
 *.jar binary
 *.aar binary
 *.zip binary
+
+# Generated web assets and templates must be identical on Windows and Linux.
+servidor/web/mobile/index.html text eol=lf
+servidor/web/mobile/sw.js text eol=lf
+tools/templates/*.html text eol=lf

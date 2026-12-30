@@ -16,12 +16,15 @@ def initialize(db):
     CREATE INDEX IF NOT EXISTS listen_user_song ON listen_completions(user_id,song_id);
     CREATE INDEX IF NOT EXISTS listen_user_week ON listen_completions(user_id,week);
     """)
+    columns={row[1] for row in db.execute("PRAGMA table_info(listen_sessions)")}
+    if "credited_seconds" not in columns:
+        db.execute("ALTER TABLE listen_sessions ADD COLUMN credited_seconds REAL NOT NULL DEFAULT 0")
 
 def merge(intervals, a, b):
     if b <= a: return intervals
     result=[]
     for x,y in sorted(intervals+[[a,b]]):
-        if result and x<=result[-1][1]+0.15:
+        if result and x<=result[-1][1]+0.000001:
             result[-1][1]=max(result[-1][1],y)
         else: result.append([x,y])
     return result
@@ -51,7 +54,11 @@ def handle(db, uid, path, data, day, week, reply):
             return done(400,{"error":"Duração inválida."})
         token=secrets.token_urlsafe(32);key=hashlib.sha256(token.encode()).hexdigest()
         db.execute("DELETE FROM listen_sessions WHERE created<?",(now-86400,))
-        db.execute("INSERT INTO listen_sessions VALUES(?,?,?,?,?,?,?, ?,0)",(key,uid,sid,now,now,0,1,"[]"))
+        # Only one unfinished session per account can accrue listening time.
+        db.execute("DELETE FROM listen_sessions WHERE user_id=? AND finished=0",(uid,))
+        db.execute("""INSERT INTO listen_sessions
+          (token,user_id,song_id,created,last_at,position,playing,intervals,finished,credited_seconds)
+          VALUES(?,?,?,?,?,?,?, ?,0,0)""",(key,uid,sid,now,now,0,1,"[]"))
         return done(200,{"token":token})
     if path!="/api/learning/listen/tick":return done(404,{"error":"Rota não encontrada."})
     token=data.get("token","")
@@ -68,15 +75,22 @@ def handle(db, uid, path, data, day, week, reply):
         return done(400,{"error":"Posição inválida."})
     pos=min(pos,duration);elapsed=max(0,now-s["last_at"]);delta=pos-s["position"]
     intervals=json.loads(s["intervals"])
-    if s["playing"] and not data.get("seek") and elapsed<=180 and 0<delta<=elapsed*1.2+0.8:
-        intervals=merge(intervals,s["position"],pos)
+    credited=float(s["credited_seconds"])
+    # The small jitter allowance only accepts a tick. It never creates credit.
+    # Credit is bounded by server elapsed time and the supported 1.1x speed.
+    if s["playing"] and not data.get("seek") and elapsed<=60 and 0<delta<=elapsed*1.1+0.25:
+        advance=min(delta,elapsed*1.1)
+        intervals=merge(intervals,s["position"],s["position"]+advance)
+        credited+=min(elapsed,advance/1.1)
     coverage=sum(b-a for a,b in intervals)
-    complete=bool(data.get("ended")) and pos>=duration-2 and coverage>=duration*.95
+    minimum_seconds=duration*.95/1.1
+    complete=(bool(data.get("ended")) and pos>=duration-2 and coverage>=duration*.95
+              and credited>=minimum_seconds and now-s["created"]>=minimum_seconds)
     xp=0
     if complete:
         xp=2
         db.execute("INSERT OR IGNORE INTO listen_completions VALUES(?,?,?,?,?,?)",(key,uid,s["song_id"],day,week,xp))
-    db.execute("UPDATE listen_sessions SET last_at=?,position=?,playing=?,intervals=?,finished=? WHERE token=?",
-        (now,pos,int(bool(data.get("playing")) and not complete),json.dumps(intervals),int(complete),key))
+    db.execute("UPDATE listen_sessions SET last_at=?,position=?,playing=?,intervals=?,finished=?,credited_seconds=? WHERE token=?",
+        (now,pos,int(bool(data.get("playing")) and not complete),json.dumps(intervals),int(complete),credited,key))
     count=db.execute("SELECT count(*) FROM listen_completions WHERE user_id=? AND song_id=?",(uid,s["song_id"])).fetchone()[0]
     return done(200,{"completed":complete,"xp":xp,"songCount":count,"coverage":round(coverage/duration,3) if duration else 0})

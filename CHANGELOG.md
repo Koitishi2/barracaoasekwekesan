@@ -1,5 +1,11 @@
 # Histórico de versões
 
+## Em desenvolvimento — Proteção de XP
+
+- O servidor limita a escuta creditada pelo tempo decorrido e pela cobertura da faixa.
+- Sessões simultâneas da mesma conta não acumulam XP. Saltos e pausas são testados.
+
+
 ## 0.0.69 — Cores e movimento
 
 - Atualizados os controles de favoritos e prática, o player e o painel web para a paleta Amanhecer.

@@ -47,3 +47,38 @@ class ListeningTest(unittest.TestCase):
         self.assertEqual(self.call('start',{'songId':'c'*32})[0],404)
         token=self.start()
         self.assertEqual(self.call('tick',{'token':token,'position':float('nan')})[0],400)
+
+    def test_fast_ticks_cannot_create_time_credit(self):
+        token=self.start()
+        for i in range(1,301):
+            self.now+=0.001
+            r=self.call('tick',{'token':token,'position':i/10,'playing':True,'ended':i==300})[1]
+        self.assertFalse(r['completed']);self.assertEqual(r['xp'],0)
+        self.assertLess(r['coverage'],0.012)
+    def test_beginning_and_end_with_seek_get_no_xp(self):
+        token=self.start()
+        self.now+=3
+        self.call('tick',{'token':token,'position':3,'playing':True})
+        self.now+=1
+        self.call('tick',{'token':token,'position':27,'playing':True,'seek':True})
+        self.now+=3
+        r=self.call('tick',{'token':token,'position':30,'playing':False,'ended':True})[1]
+        self.assertFalse(r['completed']);self.assertEqual(r['xp'],0)
+        self.assertLess(r['coverage'],0.3)
+    def test_parallel_sessions_do_not_accrue(self):
+        first=self.start();second=self.start()
+        self.now+=10
+        self.assertEqual(self.call('tick',{'token':first,'position':10})[0],404)
+        self.assertEqual(self.call('tick',{'token':second,'position':10})[0],200)
+    def test_paused_time_cannot_count(self):
+        token=self.start()
+        self.call('tick',{'token':token,'position':0,'playing':False})
+        self.now+=30
+        r=self.call('tick',{'token':token,'position':30,'ended':True})[1]
+        self.assertFalse(r['completed']);self.assertEqual(r['xp'],0)
+    def test_supported_speed_is_accepted(self):
+        token=self.start()
+        for pos in (11,22,30):
+            self.now+=pos/1.1-(0 if pos==11 else (11 if pos==22 else 22)/1.1)+0.01
+            r=self.call('tick',{'token':token,'position':pos,'playing':pos<30,'ended':pos==30})[1]
+        self.assertTrue(r['completed'])

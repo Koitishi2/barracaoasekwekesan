@@ -7,6 +7,7 @@ const player={currentTime:0,duration:30,paused:false,loop:false,ended:false,addE
 const document={body:{append(n){notices.push(n)}},createElement(){return {setAttribute(){},remove(){}}}};
 const context={window,document,Date:{now:()=>now},setTimeout(){},console,Number,Promise};
 vm.runInNewContext(fs.readFileSync('android/app/src/main/assets/learning.js','utf8'),context);
+window.ListenCelebration.show=notice=>notices.push(notice);
 const flush=()=>new Promise(r=>setImmediate(r));
 (async()=>{
  window.LessonListening.attach(player,'a'.repeat(32));
@@ -18,6 +19,6 @@ const flush=()=>new Promise(r=>setImmediate(r));
  listeners.seeking();player.currentTime=20;listeners.seeked();await flush();
  assert.equal(calls.at(-1).data.seek,true);
  player.currentTime=30;player.paused=true;player.ended=true;listeners.ended();await flush();
- assert.equal(calls.at(-1).data.ended,true);assert.equal(notices.length,1);
+ assert.equal(calls.at(-1).data.ended,true);assert.equal(notices.length,1);assert.equal(notices[0].xp,2);
  console.log('OK escuta, progresso, salto e conclusão');
 })().catch(e=>{console.error(e);process.exitCode=1});

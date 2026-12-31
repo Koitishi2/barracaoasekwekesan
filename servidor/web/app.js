@@ -240,7 +240,7 @@ async function loadReviewQueue(){
   const box=$('reviewQueue'),signature=JSON.stringify(reviews.map(r=>[r.id,r.revision]));if(box.dataset.signature===signature||box.querySelector('.song-edit')||[...box.querySelectorAll('audio')].some(a=>!a.paused))return;box.dataset.signature=signature;
   box.querySelectorAll('audio').forEach(a=>a.pause());box.replaceChildren();$('reviewStatus').textContent=reviews.length+' revisão(ões) pendente(s).';
   for(const r of reviews){
-   const card=text('article','','suggestion-card');card.append(text('h3',r.title),text('p','Recebido em '+new Date(r.created*1000).toLocaleString('pt-BR'),'muted'));
+   const card=text('article','','suggestion-card');card.append(text('h3',r.title),text('p','Enviado por '+(r.uploader||'Não identificado'),'muted'),text('p','Recebido em '+new Date(r.created*1000).toLocaleString('pt-BR'),'muted'));
    const player=createReviewPlayer(r.id);card.reviewPlayer=player;card.append(player.box);
    const edit=text('button','Revisar texto e tempos');edit.type='button';edit.onclick=()=>editSong(r,card);
    const approve=text('button','Confirmar revisão');approve.type='button';approve.onclick=async()=>{if(card.querySelector('.song-edit')){error(Error('Salve ou cancele a edição antes de confirmar.'));return}if(!confirm('Confirmar que o texto e os tempos foram conferidos com o áudio?'))return;try{await api('/api/admin/reviews/'+r.id,{method:'PATCH',headers:{'If-Match':String(r.revision)}});await loadReviewQueue()}catch(e){error(e);await loadReviewQueue()}};

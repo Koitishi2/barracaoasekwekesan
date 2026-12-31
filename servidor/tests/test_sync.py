@@ -213,6 +213,7 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(self.call("/api/admin/reviews",token=self.member("Revisor")["token"])[0],403)
         code,_,body=self.call("/api/admin/reviews",token=self.admin)
         self.assertEqual(code,200);self.assertIn(sid,[r["id"] for r in json.loads(body)["reviews"]])
+        self.assertTrue(next(r for r in json.loads(body)['reviews'] if r['id']==sid)['uploader'])
         self.assertEqual(self.call("/api/admin/reviews/"+sid,"PATCH",self.admin,headers={"If-Match":"0"})[0],409)
         self.assertEqual(self.call("/api/admin/reviews/"+sid,"PATCH",self.admin,headers={"If-Match":"1"})[0],200)
         self.assertNotIn(sid,[r["id"] for r in json.loads(self.call("/api/admin/reviews",token=self.admin)[2])["reviews"]])

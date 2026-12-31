@@ -567,8 +567,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/admin/reviews":
             if not self.require(admin=True):return
             with connect(self.server.root) as db:
-                rows=db.execute("SELECT s.id,s.metadata,s.revision,r.created FROM song_reviews r JOIN songs s ON s.id=r.song_id WHERE r.status='pending' AND s.active=1 ORDER BY r.created DESC").fetchall()
-            return self.reply(200,{"reviews":[{"id":r["id"],"title":json.loads(r["metadata"]).get("title",""),"revision":r["revision"],"created":r["created"]} for r in rows]})
+                rows=db.execute("SELECT s.id,s.metadata,s.revision,r.created,u.name AS uploader FROM song_reviews r JOIN songs s ON s.id=r.song_id LEFT JOIN users u ON u.id=s.owner WHERE r.status='pending' AND s.active=1 ORDER BY r.created DESC").fetchall()
+            return self.reply(200,{"reviews":[{"id":r["id"],"title":json.loads(r["metadata"]).get("title",""),"revision":r["revision"],"created":r["created"],"uploader":r["uploader"] or "Não identificado"} for r in rows]})
         history=re.fullmatch(r'/api/admin/songs/([a-f0-9]{32})/history',path)
         if history:
             if not self.require(admin=True):return

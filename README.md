@@ -11,6 +11,10 @@ Aplicativo Android e versão web instalável para aprender pontos, compartilhar 
 
 O aplicativo verifica atualizações na Release estável do GitHub. O download é interno e mostra o progresso. A instalação exige confirmação do Android e pode exigir autorização para instalar dessa origem. A assinatura e o SHA-256 são verificados.
 
+## Auditoria local 0.0.83
+
+[Resultados dos testes e opção de APK leve](docs/auditoria-0.0.83.md). A versão leve usa transcrição pelo servidor e guarda gravações para envio posterior se estiver offline.
+
 ## Auditoria do karaokê
 
 Execute `python tools/audit_karaoke.py --output relatorio.json` para verificar tempos e estimativas do catálogo. Com `--references DIRETORIO`, a ferramenta também compara referências ASR locais nomeadas por ID. O relatório é somente leitura e não confirma a letra por escuta. Veja [plano de prevenção](docs/plano-sincronia.md).

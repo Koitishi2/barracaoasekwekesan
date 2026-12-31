@@ -206,9 +206,10 @@ public class MainActivity extends Activity {
     @Override protected void onPause() {
         getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if(recordings!=null&&recordings.isRecording())recordings.stop();
-        if(recordings!=null)recordings.stopLevelMonitor();
+        boolean requestingMicrophone=audioRequest!=null||(recordings!=null&&recordings.isMicrophonePermissionPending());
+        if(recordings!=null&&!requestingMicrophone)recordings.stopLevelMonitor();
         if(reader!=null)reader.stop();
-        if (web != null) web.evaluateJavascript("window.pauseForBackground && window.pauseForBackground()", null);
+        if (web != null&&!requestingMicrophone) web.evaluateJavascript("window.pauseForBackground && window.pauseForBackground()", null);
         super.onPause();
     }
     @Override protected void onResume() {

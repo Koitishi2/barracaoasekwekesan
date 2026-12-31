@@ -10,13 +10,13 @@
  window.PracticeTools={intervalScore,attach(box,player,rows){
   if(!box||!player)return;
   const panel=document.createElement('details');panel.className='practice-panel';
-  panel.innerHTML='<summary>✦ Praticar trecho e ritmo</summary><div class="practice-body"><p>Escolha um verso para repetir ou acompanhe o pulso com a voz.</p><label>Verso <select data-verse></select></label><button data-loop type="button">Repetir verso</button><label>Batidas por minuto <input data-bpm type="range" min="50" max="160" value="90"><output>90</output></label><div class="practice-actions"><button data-metro type="button">Iniciar pulso</button><button data-mic type="button">Avaliar ritmo pelo microfone</button></div><p data-feedback role="status">A avaliação compara intervalos entre sons e o pulso escolhido.</p></div>';
+  panel.innerHTML='<summary>✦ Praticar trecho e ritmo</summary><div class="practice-body"><p>Escolha um verso para repetir ou acompanhe o pulso com a voz.</p><label>Verso <select data-verse></select></label><button data-loop type="button">Repetir verso</button><label>Batidas por minuto <input data-bpm type="range" min="50" max="160" value="90"><output>90</output></label><div class="practice-actions"><button data-metro type="button">Iniciar pulso</button><button data-mic type="button">Avaliar ritmo pelo microfone</button></div><label class="practice-volume">Volume do microfone <progress data-volume max="100" value="0"></progress></label><p data-feedback role="status">A avaliação compara intervalos entre sons e o pulso escolhido.</p></div>';
   box.insertBefore(panel,box.querySelector('.canto-lyrics')||null);
   const q=s=>panel.querySelector(s),verse=q('[data-verse]'),loop=q('[data-loop]'),bpm=q('[data-bpm]'),metro=q('[data-metro]'),mic=q('[data-mic]'),feedback=q('[data-feedback]');
   rows.forEach((r,i)=>{const o=document.createElement('option');o.value=i;o.textContent=(i+1)+' · '+String(r.text||'Verso').slice(0,65);verse.append(o)});
   if(!rows.length){verse.disabled=true;loop.disabled=true}
-  let segment=null,timer=null,ctx=null,stream=null,frame=0,run=0,nativeTimer=null,nativeHits=null;
-  const stopMic=()=>{run++;
+  let segment=null,timer=null,ctx=null,stream=null,frame=0,run=0,nativeTimer=null,nativeHits=null,requesting=false;
+  const stopMic=()=>{run++;requesting=false;q("[data-volume]").value=0;
    if(nativeTimer!==null)clearTimeout(nativeTimer);nativeTimer=null;
    if(nativeHits){window.Recordings?.stopRhythmMonitor?.();nativeHits=null;window.rhythmEvent=null}
    cancelAnimationFrame(frame);stream?.getTracks().forEach(t=>t.stop());stream=null;mic.textContent='Avaliar ritmo pelo microfone'};
@@ -31,14 +31,15 @@
   const time=()=>{if(segment&&player.currentTime>=segment[1])player.currentTime=segment[0]};
   player.addEventListener('timeupdate',time);
   mic.onclick=async()=>{
-   if(nativeHits){stopMic();feedback.textContent='Avaliação interrompida.';return}
+   if(nativeHits||requesting){stopMic();feedback.textContent='Avaliação interrompida.';return}
    if(window.Recordings?.startRhythmMonitor){
     nativeHits=[];mic.textContent='Parar avaliação';
     feedback.textContent='Faça pelo menos 4 sons no ritmo. Use fones para evitar captar o pulso.';
     const finish=()=>{const score=intervalScore(nativeHits||[],60000/Number(bpm.value));stopMic();
      feedback.textContent=score===null?'Poucos sons detectados. Tente novamente.':'Regularidade do pulso: '+score+'%. Avaliação aproximada de ritmo.'};
     window.rhythmEvent=e=>{
-     if(e.type==='rhythmHit'&&nativeHits){nativeHits.push(Number(e.time));if(nativeHits.length>=8)finish()}
+     if(e.type==='rhythmLevel'){q('[data-volume]').value=Number(e.percent)||0}
+     else if(e.type==='rhythmHit'&&nativeHits){nativeHits.push(Number(e.time));if(nativeHits.length>=8)finish()}
      else if(e.type==='rhythmError'||(e.type==='rhythmStatus'&&/negada|não foi possível|indisponível|pare a grava/i.test(e.message||''))){
       const message=e.message;stopMic();feedback.textContent=message;
      }
@@ -48,7 +49,10 @@
    if(stream){stopMic();feedback.textContent='Avaliação interrompida.';return}
    if(!navigator.mediaDevices?.getUserMedia){feedback.textContent='Microfone indisponível neste navegador.';return}
    const id=++run;
-   try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});if(id!==run||!panel.isConnected){stopMic();return}
+   try{requesting=true;mic.textContent='Cancelar acesso';feedback.textContent='Aguardando permissão do microfone…';
+    const acquired=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});
+    if(id!==run||!panel.isConnected){acquired.getTracks().forEach(t=>t.stop());return}
+    requesting=false;stream=acquired;
     const Audio=window.AudioContext||window.webkitAudioContext;if(!Audio)throw Error();
     if(!ctx)ctx=new Audio();await ctx.resume();
     const analyser=ctx.createAnalyser();analyser.fftSize=1024;ctx.createMediaStreamSource(stream).connect(analyser);
@@ -57,12 +61,13 @@
     const poll=()=>{if(id!==run||!panel.isConnected){stopMic();return}
      analyser.getFloatTimeDomainData(samples);let power=0;for(const v of samples)power+=v*v;
      const rms=Math.sqrt(power/samples.length),now=performance.now();
+     q('[data-volume]').value=Math.min(100,Math.round(rms*250));
      if(rms>.035&&!loud&&now-last>180){hits.push(now);last=now;loud=true}
      if(rms<.018)loud=false;
      if(hits.length>=8||now-begin>15000){const score=intervalScore(hits,60000/Number(bpm.value));stopMic();feedback.textContent=score===null?'Poucos sons detectados. Tente novamente.':'Regularidade do pulso: '+score+'%. Avaliação aproximada de ritmo.';return}
      frame=requestAnimationFrame(poll)};
     frame=requestAnimationFrame(poll);
-   }catch(_){stopMic();feedback.textContent='Não foi possível acessar o microfone. Confira a permissão.'}
+   }catch(_){if(id!==run)return;stopMic();feedback.textContent='Não foi possível acessar o microfone. Confira a permissão.'}
   };
   const observer=new MutationObserver(()=>{if(!panel.isConnected){stop();observer.disconnect()}});
   observer.observe(document.body,{childList:true,subtree:true});

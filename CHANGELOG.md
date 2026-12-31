@@ -1,5 +1,11 @@
 # Histórico de versões
 
+## 0.0.83 — Microfone e otimização local
+
+- Corrigido o ciclo de permissão do monitor de microfone no Android.
+- Indicador de volume no treino e tratamento de cancelamento no navegador.
+- Variante leve opcional sem o modelo offline de transcrição.
+
 ## 0.0.82 — Revisão do editor e do player
 
 - Editor administrativo permite ouvir e ajustar o início e o fim dos versos, com validação de sobreposição.

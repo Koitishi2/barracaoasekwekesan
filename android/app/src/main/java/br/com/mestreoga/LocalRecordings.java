@@ -33,7 +33,8 @@ public class LocalRecordings {
     private volatile AudioRecord microphone;
     private volatile boolean monitoringLevel=false;
     private volatile boolean rhythmMode=false;
-    private volatile boolean rhythmPermissionPending=false;
+    private volatile boolean levelPermissionPending=false;
+    private volatile boolean levelRequested=false;
     private volatile AudioRecord levelMicrophone;
     private volatile boolean closed=false;
     private Model model;
@@ -93,7 +94,7 @@ public class LocalRecordings {
     @JavascriptInterface public void startRhythmMonitor() {
         activity.runOnUiThread(()->{
             if(closed||recording||monitoringLevel||levelMicrophone!=null){rhythmEvent("rhythmError",0,"Microfone ocupado.");return;}
-            rhythmMode=true;rhythmPermissionPending=activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED;startLevelMonitor();
+            rhythmMode=true;startLevelMonitor();
         });
     }
     @JavascriptInterface public void stopRhythmMonitor() {rhythmMode=false;stopLevelMonitor();}
@@ -102,15 +103,20 @@ public class LocalRecordings {
         activity.runOnUiThread(new Runnable(){public void run(){
             if(closed)return;
             if(recording){trainingStatus("Pare a gravação antes de usar o detector de volume.");return;}
+            levelRequested=true;
             if(activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){
+                if(levelPermissionPending)return;
+                levelPermissionPending=true;
                 activity.requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},84);return;
             }
             startLevelCapture();
         }});
     }
+    public boolean isMicrophonePermissionPending(){return levelPermissionPending;}
     public void levelPermissionResult(boolean granted) {
-        if(rhythmPermissionPending){rhythmPermissionPending=false;if(!rhythmMode)return;}
-        if(granted)startLevelCapture();else trainingStatus("Permissão do microfone negada. Você pode tentar novamente.");
+        levelPermissionPending=false;
+        if(!levelRequested)return;
+        if(granted)startLevelCapture();else {levelRequested=false;trainingStatus("Permissão do microfone negada. Você pode tentar novamente.");}
     }
     private synchronized void startLevelCapture() {
         if(activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){trainingStatus("Permissao de microfone necessaria.");return;}
@@ -129,7 +135,7 @@ public class LocalRecordings {
         byte[] buffer=new byte[2048];long sentAt=0,lastHit=0;boolean loud=false;double noise=120;
         try {
             while(monitoringLevel&&!closed){
-                int n=mic.read(buffer,0,buffer.length);if(n<=0){if(!monitoringLevel)break;continue;}
+                int n=mic.read(buffer,0,buffer.length);if(n<=0){if(monitoringLevel)trainingStatus("Não foi possível ler o microfone. Tente novamente.");break;}
                 long sum=0;int samples=0;for(int i=0;i+1<n;i+=2){int sample=(short)((buffer[i]&255)|((buffer[i+1]&255)<<8));sum+=(long)sample*sample;samples++;}
                 if(rhythmMode&&samples>0){
                     double rms=Math.sqrt((double)sum/samples);
@@ -142,10 +148,10 @@ public class LocalRecordings {
                 long now=System.currentTimeMillis();if(samples>0&&now-sentAt>=100){double rms=Math.sqrt((double)sum/samples);double db=20.0*Math.log10(Math.max(1.0,rms)/32767.0);trainingLevel((int)Math.round(Math.max(0,Math.min(100,(db+60.0)*100.0/60.0))));sentAt=now;}
             }
         }catch(Exception ignored){}
-        finally{try{mic.stop();}catch(Exception ignored){}mic.release();if(levelMicrophone==mic)levelMicrophone=null;monitoringLevel=false;}
+        finally{try{mic.stop();}catch(Exception ignored){}mic.release();synchronized(this){if(levelMicrophone==mic){levelMicrophone=null;monitoringLevel=false;}}}
     }
     @JavascriptInterface public void stopLevelMonitor() {
-        rhythmMode=false;monitoringLevel=false;AudioRecord mic=levelMicrophone;if(mic!=null)try{mic.stop();}catch(Exception ignored){}
+        levelRequested=false;rhythmMode=false;monitoringLevel=false;AudioRecord mic=levelMicrophone;if(mic!=null)try{mic.stop();}catch(Exception ignored){}
     }
     @JavascriptInterface public boolean isRecording(){return recording;}
     @JavascriptInterface public void start() {
@@ -310,7 +316,10 @@ public class LocalRecordings {
                         event("ready","Transcrição aprimorada pelo Gemini no servidor. Revise os versos.");return;
                     }
                     throw new IOException("O servidor não retornou versos.");
-                } catch(Exception remoteError) { event("transcribing","Gemini indisponível. Usando transcrição offline neste aparelho."); }
+                } catch(Exception remoteError) {
+                    if(!BuildConfig.OFFLINE_VOSK)throw new IOException("Servidor indisponível. Tente novamente quando houver conexão.",remoteError);
+                    event("transcribing","Servidor indisponível. Usando transcrição offline neste aparelho.");
+                }
                 if(model==null)model=new Model(modelDirectory().getAbsolutePath());
                 JSONArray words=new JSONArray();
                 try(Recognizer rec=new Recognizer(model,RATE);InputStream in=new FileInputStream(file(id,".wav"))) {

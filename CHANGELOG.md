@@ -1,5 +1,13 @@
 # Histórico de versões
 
+## 0.0.81 — Revisão de sincronia
+
+- Atualiza os metadados do servidor ao abrir cantos já baixados.
+- Identifica tempos estimados e deixa de destacar palavras sem sincronia validada.
+- Adiciona auditoria do catálogo e ferramenta de propostas de alinhamento.
+- Edições de versos passam a indicar quando o tempo por palavra é estimado.
+
+
 ## 0.0.80 — Microfone no Android
 
 - Avaliação de ritmo usa captura nativa no Android quando o WebView não disponibiliza o microfone.

@@ -2,7 +2,7 @@
 
 Aplicativo Android e versão web instalável para aprender pontos, compartilhar gravações e acompanhar a mensalidade do barracão.
 
-## Versão 0.0.80
+## Versão 0.0.81
 
 - [Baixar APK Android](https://github.com/Koitishi2/barracaoasekwekesan/releases/latest)
 - [Abrir site e painel](https://cantos.umaamigaarquiteta.cloud/)
@@ -10,6 +10,10 @@ Aplicativo Android e versão web instalável para aprender pontos, compartilhar 
 - [Consultar versão web publicada](https://cantos.umaamigaarquiteta.cloud/mobile/release.json)
 
 O aplicativo verifica atualizações na Release estável do GitHub. O download é interno e mostra o progresso. A instalação exige confirmação do Android e pode exigir autorização para instalar dessa origem. A assinatura e o SHA-256 são verificados.
+
+## Auditoria do karaokê
+
+Execute `python tools/audit_karaoke.py --output relatorio.json` para verificar tempos e estimativas do catálogo. Com `--references DIRETORIO`, a ferramenta também compara referências ASR locais nomeadas por ID. O relatório é somente leitura e não confirma a letra por escuta. Veja [plano de prevenção](docs/plano-sincronia.md).
 
 ## Funcionalidades
 

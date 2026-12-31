@@ -708,7 +708,7 @@ class Handler(BaseHTTPRequestHandler):
                     source=Path(tmp)/"input.wav";source.write_bytes(raw);duration=wav_duration(source)
                 if duration is None or duration>600: return self.reply(400,{"error":"Envie áudio WAV mono de 16 kHz com até 10 minutos."})
                 rows,transcript,engine=transcribe_audio(self.server.root,raw,duration)
-                return self.reply(200,{"engine":engine,"timing":"word" if any(r.get("words") for r in rows) else "estimated-verse","rows":rows,"text":transcript})
+                return self.reply(200,{"engine":engine,"timing":transcription_quality.timing_mode(rows),"rows":rows,"text":transcript})
             except (ValueError,RuntimeError) as e:
                 return self.reply(503,{"error":str(e)})
             finally: TRANSCRIPTIONS.release()
@@ -736,7 +736,7 @@ class Handler(BaseHTTPRequestHandler):
                     rows,transcript,engine=transcribe_audio(self.server.root,audio_bytes,float(meta.get("duration",0)))
                     # Return a preview. An administrator must explicitly save via PATCH.
                     return self.reply(200,{"id":song_id,"revision":expected,"engine":engine,
-                        "timing":"word" if any(r.get("words") for r in rows) else "estimated-verse",
+                        "timing":transcription_quality.timing_mode(rows),
                         "rows":rows,"text":transcript,"reviewRequired":True})
                 finally: TRANSCRIPTIONS.release()
             if path == "/api/users":

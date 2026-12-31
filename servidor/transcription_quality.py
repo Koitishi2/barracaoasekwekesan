@@ -64,3 +64,10 @@ def align_transcript(lines, duration, annotations):
             result.append({"start":group[0]["start"],"end":group[-1]["end"],"text":line,
                            "words":group,"timing":"word" if len(anchors)==len(words) else "word-aligned-estimate"})
     return result
+
+
+def timing_mode(rows):
+    """Describe alignment without presenting estimates as exact word timing."""
+    if not rows or any(not r.get("words") for r in rows):
+        return "estimated-verse"
+    return "word" if all(r.get("timing") == "word" for r in rows) else "word-aligned-estimate"

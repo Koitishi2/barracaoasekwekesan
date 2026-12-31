@@ -2,6 +2,11 @@
 
 Aplicativo Android e versão web instalável para aprender pontos, compartilhar gravações e acompanhar a mensalidade do barracão.
 
+## Transcrição no servidor
+
+- Qwen Audio ASR é consultado primeiro quando chave, workspace e região estão configurados no painel. Gemini assume em caso de falha. Os resultados seguem para revisão de versos e tempos.
+- Configure uma chave DashScope da mesma região do workspace em Serviços de transcrição. O uso da API pode gerar cobranças.
+
 ## Versão 0.0.88
 
 - Transcrição exclusivamente pelo Gemini no servidor, com segunda chave Gemini opcional. O APK não inclui Vosk.

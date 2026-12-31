@@ -112,7 +112,7 @@ class SyncTests(unittest.TestCase):
         admin=json.loads(body)["token"]
         data={"qwenKey":"fake-qwen-key-123456789012345","qwenWorkspace":"workspace-12345","qwenRegion":"singapore","primaryKey":"fake-google-key-123456789012345","fallbackKey":"fake-google-key-987654321098765","deepseekKey":"fake-deepseek-key-123456789012"}
         code,_,body=self.call("/api/admin/transcription-keys","POST",admin,json.dumps(data).encode())
-        self.assertEqual(code,200);self.assertNotIn("fake-google-key",body.decode());self.assertNotIn("fake-qwen-key",body.decode());self.assertNotIn("fake-deepseek-key",body.decode());self.assertIn("Gemini",body.decode());self.assertNotIn("qwen",body.decode().lower())
+        self.assertEqual(code,200);self.assertNotIn("fake-google-key",body.decode());self.assertNotIn("fake-qwen-key",body.decode());self.assertNotIn("fake-deepseek-key",body.decode());self.assertIn("Gemini",body.decode());self.assertTrue(json.loads(body)["qwen"]["configured"])
         code,_,body=self.call("/api/admin/transcription-keys",token=admin)
         self.assertEqual(code,200);self.assertNotIn("fake-google-key",body.decode());self.assertNotIn("fake-qwen-key",body.decode());self.assertNotIn("fake-deepseek-key",body.decode());self.assertIn("••••2345",body.decode());self.assertIn("••••8765",body.decode())
         self.assertEqual(self.call("/api/admin/transcription-keys","POST",admin,b'{"clear":true}')[0],200)
@@ -166,13 +166,29 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(attempt.call_count,2);self.assertEqual(attempt.call_args.args[0],"fake-fallback-google-key-123456789")
         self.assertEqual(actual,(*fallback_result,"gemini-transcribe-1"))
         server.save_transcription_keys(self.root,{"clear":True})
-    def test_only_gemini_is_used(self):
-        server.save_transcription_keys(self.root,{"primaryKey":"fake-primary-google-key-123456789","qwenKey":"fake-qwen-key-123456789012345","deepseekKey":"fake-deepseek-key-123456789012"})
-        with patch.object(server,"_gemini_one",side_effect=RuntimeError("unavailable")) as gemini:
-            with self.assertRaisesRegex(RuntimeError,"Gemini indisponível"):
-                server.transcribe_audio(self.root,audio(),1.0)
+    def test_qwen_primary_and_gemini_fallback(self):
+        server.save_transcription_keys(self.root,{"primaryKey":"fake-primary-google-key-123456789","qwenKey":"fake-qwen-key-123456789012345","qwenWorkspace":"workspace-123","qwenRegion":"singapore"})
+        result=([{"start":0,"end":1,"text":"Exu","words":[]}],"Exu")
+        with patch.object(server,"_qwen_one",return_value=result) as qwen, patch.object(server,"_gemini_one",return_value=result) as gemini:
+            self.assertEqual(server.transcribe_audio(self.root,audio(),1.0),(*result,"qwen-audio-3.1-asr-flash"))
+            qwen.assert_called_once();gemini.assert_not_called()
+            qwen.side_effect=RuntimeError("unavailable")
+            self.assertEqual(server.transcribe_audio(self.root,audio(),1.0),(*result,"gemini-transcribe-1"))
             gemini.assert_called_once()
         server.save_transcription_keys(self.root,{"clear":True})
+
+    def test_qwen_response_word_timing(self):
+        response={"output":{"text":"Exu chegou","sentence":{"words":[{"text":"Exu","begin_time":100,"end_time":400},{"text":" chegou","begin_time":500,"end_time":900}]}}}
+        class Reply:
+            headers={}
+            def __enter__(self):return self
+            def __exit__(self,*args):pass
+            def read(self):return json.dumps(response).encode()
+        with patch.object(server,"urlopen",return_value=Reply()) as request:
+            rows,transcript=server._qwen_one("fake-key","workspace-123","singapore",audio(),1.0)
+        self.assertEqual(transcript,"Exu chegou")
+        self.assertEqual(rows[0]["words"][0]["start"],0.1)
+        self.assertEqual(json.loads(request.call_args.args[0].data)["model"],"qwen-audio-3.1-asr-flash")
 
     def test_review_queue_admin_and_revision(self):
         sid="d"*32;meta={"title":"Revisão de teste","singer":"Voz","category":"Exu","duration":1,"rows":[{"start":0,"end":1,"text":"Exu","words":[]}]}

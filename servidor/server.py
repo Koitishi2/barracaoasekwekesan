@@ -125,9 +125,11 @@ def validate_meta(data):
 
 def transcription_keys(root):
     with connect(root) as db:
-        rows={r["key"]:r["value"] for r in db.execute("SELECT key,value FROM service_settings WHERE key IN ('gemini_primary','gemini_fallback')")}
+        rows={r["key"]:r["value"] for r in db.execute("SELECT key,value FROM service_settings WHERE key IN ('gemini_primary','gemini_fallback','qwen_key','qwen_workspace','qwen_region')")}
     return {"gemini_primary":rows.get("gemini_primary","") or os.environ.get("GEMINI_API_KEY","").strip(),
-            "gemini_fallback":rows.get("gemini_fallback","") or os.environ.get("GEMINI_API_KEY_FALLBACK","").strip()}
+            "gemini_fallback":rows.get("gemini_fallback","") or os.environ.get("GEMINI_API_KEY_FALLBACK","").strip(),
+            "qwen_key":rows.get("qwen_key", ""), "qwen_workspace":rows.get("qwen_workspace", ""),
+            "qwen_region":rows.get("qwen_region", "singapore")}
 
 
 def save_transcription_keys(root,data):
@@ -136,14 +138,19 @@ def save_transcription_keys(root,data):
         with connect(root) as db:db.execute("DELETE FROM service_settings WHERE key IN ('gemini_primary','gemini_fallback','qwen_key','qwen_workspace','qwen_region','deepseek_fallback')")
         return
     values=[]
-    for field in ("primaryKey","fallbackKey"):
+    for field in ("primaryKey","fallbackKey","qwenKey"):
         value=data.get(field,"")
         if not isinstance(value,str):raise ValueError("Confira as chaves Gemini.")
         value=value.strip()
         if value and (len(value)<20 or len(value)>512 or any(c.isspace() for c in value)):raise ValueError("Confira a chave Gemini.")
         values.append(value)
+    workspace=data.get("qwenWorkspace", "")
+    region=data.get("qwenRegion", "")
+    if not isinstance(workspace,str) or (workspace and not re.fullmatch(r'[A-Za-z0-9-]{3,100}',workspace)):
+        raise ValueError("Workspace Qwen inválido.")
+    if region and region not in ('singapore','frankfurt','beijing'): raise ValueError("Região Qwen inválida.")
     with connect(root) as db:
-        for field,value in zip(("gemini_primary","gemini_fallback"),values):
+        for field,value in zip(("gemini_primary","gemini_fallback","qwen_key","qwen_workspace","qwen_region"),values+[workspace,region]):
             if value:db.execute("INSERT INTO service_settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(field,value))
 
 
@@ -153,12 +160,41 @@ def key_status(value):
 
 def transcription_status(root):
     keys=transcription_keys(root)
-    return {"provider":"Gemini","model":"gemini-transcribe-1","primary":key_status(keys["gemini_primary"]),"fallback":key_status(keys["gemini_fallback"])}
+    return {"provider":"Qwen / Gemini","model":"qwen-audio-3.1-asr-flash","primary":key_status(keys["gemini_primary"]),"fallback":key_status(keys["gemini_fallback"]),
+            "qwen":key_status(keys["qwen_key"]),"qwenWorkspace":keys["qwen_workspace"],"qwenRegion":keys["qwen_region"]}
 
 
 def _gemini_json(request, timeout=100):
     with urlopen(request,timeout=timeout) as response:
         return json.loads(response.read()),response.headers
+
+
+def _qwen_one(key, workspace, region, audio, duration):
+    domains={'singapore':'ap-southeast-1','frankfurt':'eu-central-1','beijing':'cn-beijing'}
+    if not re.fullmatch(r'[A-Za-z0-9-]{3,100}',workspace or '') or region not in domains:
+        raise RuntimeError('Configure o workspace e a região Qwen.')
+    url=f'https://{workspace}.{domains[region]}.maas.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation'
+    payload={'model':'qwen-audio-3.1-asr-flash','input':{'messages':[{'role':'user','content':[
+        {'type':'input_audio','input_audio':{'data':'data:audio/wav;base64,'+base64.b64encode(audio).decode('ascii')}}]}]},
+        'parameters':{'format':'wav','language_hints':['pt'],'vocabulary':{word:3 for word in
+        ['Exu','Tranca-Ruas','Maria Mulambo','Pombagira','Tata Caveira','Zé Pilintra','Ogã','atabaque','Jurema','Aguê','Xirê','Asé']}}}
+    req=Request(url,data=json.dumps(payload,ensure_ascii=False).encode(),headers={
+        'Authorization':'Bearer '+key,'Content-Type':'application/json','X-DashScope-SSE':'disable'},method='POST')
+    result,_=_gemini_json(req,150)
+    output=result.get('output') or {}
+    transcript=str(output.get('text') or '').strip()
+    sentences=output.get('sentences') or ([output['sentence']] if isinstance(output.get('sentence'),dict) else [])
+    timed=[]
+    for sentence in sentences:
+        for word in sentence.get('words',[]) or []:
+            try:
+                label=str(word.get('text') or '').strip()
+                start=float(word['begin_time'])/1000; end=float(word['end_time'])/1000
+                if label and 0<=start<end<=duration+1:
+                    timed.append({'word':label,'start':start,'end':end})
+            except (KeyError,TypeError,ValueError): continue
+    if not transcript or not timed: raise RuntimeError('Qwen não retornou texto com tempos válidos.')
+    return transcription_verses(transcript,duration,timed),transcript
 
 
 def _gemini_upload(key, audio):
@@ -221,19 +257,26 @@ def _gemini_one(key,audio,duration):
 def transcribe_audio(root,audio,duration):
     if len(audio)>100*1024*1024:raise RuntimeError("O áudio excede o limite de 100 MiB.")
     keys=transcription_keys(root)
-    candidates=list(dict.fromkeys(k for k in (keys['gemini_primary'],keys['gemini_fallback']) if k))
-    if not candidates:raise RuntimeError("Configure uma chave Gemini no painel administrativo.")
     errors=[]
+    if keys['qwen_key'] and keys['qwen_workspace']:
+        try:
+            rows,transcript=_qwen_one(keys['qwen_key'],keys['qwen_workspace'],keys['qwen_region'],audio,duration)
+            return rows,transcript,'qwen-audio-3.1-asr-flash'
+        except HTTPError as e: errors.append(('qwen',e.code))
+        except (URLError,TimeoutError): errors.append(('qwen','network'))
+        except (ValueError,RuntimeError,TypeError,AttributeError): errors.append(('qwen','response'))
+    candidates=list(dict.fromkeys(k for k in (keys['gemini_primary'],keys['gemini_fallback']) if k))
+    if not candidates and not errors:raise RuntimeError('Configure Qwen ou Gemini no painel administrativo.')
     for key in candidates:
         try:
             rows,transcript=_gemini_one(key,audio,duration)
             return rows,transcript,"gemini-transcribe-1"
-        except HTTPError as e:errors.append(e.code)
-        except (URLError,TimeoutError):errors.append("network")
-        except (ValueError,RuntimeError):errors.append("response")
-    if 429 in errors:raise RuntimeError("O Gemini atingiu o limite de uso. Confira a chave e tente novamente.")
-    if 401 in errors or 403 in errors:raise RuntimeError("A chave Gemini foi recusada. Confira a configuração no painel.")
-    raise RuntimeError("Gemini indisponível ou sem transcrição válida. O áudio foi preservado; tente novamente.")
+        except HTTPError as e:errors.append(('gemini',e.code))
+        except (URLError,TimeoutError):errors.append(('gemini',"network"))
+        except (ValueError,RuntimeError):errors.append(('gemini',"response"))
+    if ('gemini',429) in errors or (not candidates and ('qwen',429) in errors):raise RuntimeError("O serviço de transcrição atingiu o limite de uso. Confira a configuração e tente novamente.")
+    if any(code in (401,403) for _,code in errors):raise RuntimeError("Uma chave de transcrição foi recusada. Confira a configuração no painel.")
+    raise RuntimeError("Transcrição indisponível ou sem resultado válido. O áudio foi preservado; tente novamente.")
 
 def transcription_verses(transcript,duration,timed_words=None):
     lines=[line.strip(" \t-•") for line in str(transcript).replace("\r","\n").split("\n") if line.strip(" \t-•")]

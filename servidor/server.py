@@ -891,7 +891,9 @@ def main():
     def cleanup_temporary():
         while True:
             try:
-                with connect(root) as db: contributions.expire_temporary(db)
+                with connect(root) as db:
+                    contributions.expire_temporary(db)
+                    contributions.refresh_reminders(db)
             except sqlite3.Error:
                 pass
             time.sleep(60)

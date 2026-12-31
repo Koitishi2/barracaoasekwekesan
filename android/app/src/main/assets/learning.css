@@ -298,3 +298,5 @@ main>.home-welcome,.learn-hero,.contrib-hero{animation:aurora-enter .35s ease-ou
 @media(prefers-reduced-motion:reduce){
  .home-welcome:after,main>.home-welcome,.learn-hero,.contrib-hero,#nav button.active .ico{animation:none!important}
 }
+
+.learn-tile .monthly-icon{display:block;width:30px;height:30px;color:#ffbd78;filter:drop-shadow(0 0 5px #f18d8855)}

@@ -22,15 +22,46 @@
   async function load(){
    const ticket=++serial;
    const data=await call('me?month='+month);if(ticket!==serial)return;
-   state=data;amount=100;
+   state=data;amount=Number(data.payment?.amount)>=100?Number(data.payment.amount):100;
    if(data.role==='admin')adminData=await call('admin/list?month='+month);
    if(ticket===serial)draw();
+  }
+  function monthlyPanel(data){
+   const panel=card('Minha contribuição','Mensalidade · '+month.slice(0,4));
+   panel.classList.add('monthly-rewards');
+   const art=el('div','','monthly-portal-art');art.setAttribute('aria-hidden','true');
+   art.innerHTML='<svg viewBox="0 0 360 160" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="waxM"><stop stop-color="#8c452f"/><stop offset=".4" stop-color="#f4b77d"/><stop offset="1" stop-color="#a14c34"/></linearGradient><linearGradient id="coinM" x2=".8" y2="1"><stop stop-color="#ffe5a5"/><stop offset=".5" stop-color="#d99343"/><stop offset="1" stop-color="#995431"/></linearGradient></defs><g fill="none" stroke="#d9985b" opacity=".7"><path d="M103 147 V75 A77 77 0 0 1 257 75 V147"/><path d="M114 147 V75 A66 66 0 0 1 246 75 V147" opacity=".5"/></g><g class="monthly-flame" fill="#ffcf78"><path d="M51 74 Q35 65 51 43 Q66 61 51 74"/><path d="M309 74 Q294 65 309 43 Q325 61 309 74"/></g><g fill="url(#waxM)" stroke="#d08a55"><rect x="40" y="78" width="22" height="65" rx="4"/><rect x="298" y="78" width="22" height="65" rx="4"/></g><g fill="url(#coinM)" stroke="#804626" stroke-width="1.5"><path d="M151 99v16q0 12 27 12t27-12V99Z"/><ellipse cx="178" cy="99" rx="27" ry="9"/><path d="M171 83v13q0 10 23 10t23-10V83Z"/><ellipse cx="194" cy="83" rx="23" ry="8"/></g><text x="194" y="86" font-size="9" text-anchor="middle" fill="#714124">R$</text></svg>';
+   panel.prepend(art);
+   const paid=new Set(data.monthlyPaid||[]),year=month.slice(0,4);
+   const count=[...paid].filter(m=>m.startsWith(year+'-')).length;
+   panel.append(el('p',count+' de 12 meses confirmados','monthly-count'));
+   const grid=el('div','','monthly-year-grid'),labels=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+   labels.forEach((label,i)=>{
+    const m=year+'-'+String(i+1).padStart(2,'0'),ok=paid.has(m);
+    const b=button(label,run(async()=>{month=m;await load()}),'monthly-year-cell'+(ok?' confirmed':''));
+    b.setAttribute('aria-label',label+' · '+(ok?'confirmado':'sem confirmação'));grid.append(b);
+   });
+   panel.append(grid);return panel;
+  }
+  function reminderPanel(data){
+   const panel=card('Lembretes','Avisos de vencimento com 10, 5, 2 e 1 dia de antecedência.');
+   const rows=data.reminders||[];
+   for(const r of rows.slice(0,12)){
+    const line=el('div','','monthly-reminder');
+    line.append(el('b','Vencimento em '+r.due_date.split('-').reverse().join('/')),el('span',r.threshold+' dia(s) de antecedência · '+monthLabel(r.month)));
+    if(!r.read_at)line.append(button('Marcar como lido',run(async()=>{await call('reminders/read',{month:r.month,threshold:r.threshold});await load()}),'contrib-secondary'));
+    panel.append(line);
+   }
+   if(!rows.length)panel.append(el('p','Nenhum lembrete disponível no momento.','contrib-muted'));
+   panel.append(button('Ativar notificações neste dispositivo',run(async()=>{await window.enableMonthlyAlerts?.();message.textContent='Preferência de notificações atualizada.'}),'contrib-secondary'));
+   return panel;
   }
   function draw(){
    wrap.replaceChildren();
    const hero=el('section','','contrib-hero');
    hero.append(el('span','BARRACÃO · ÁREA RESERVADA','contrib-kicker'),el('h1','Contribuição mensal'),el('p','Acompanhe sua cartela de ajuda ao barracão.'));
    wrap.append(hero);
+   if(state.role!=='admin')wrap.append(monthlyPanel(state),reminderPanel(state));
    const [mwrap,minput]=field('Mês de referência','month',month,{required:true});
    minput.onchange=run(async()=>{if(minput.value){month=minput.value;await load()}});
    wrap.append(mwrap);
@@ -41,20 +72,33 @@
     c.append(el('p',state.deadline.mode==='pending'?'Contribuição pendente.':state.deadline.mode==='overdue'?'Contribuição marcada como vencida.':n>0?'Faltam '+n+' dia(s) para o vencimento.':n===0?'A contribuição vence hoje.':'Contribuição vencida há '+(-n)+' dia(s).','contrib-reminder'));
    }
    const shown=displayStatus(payment.status,state.deadline),badge=el('span',statusText[shown],'contrib-badge '+shown);c.append(badge);
-   c.append(el('p','Olá, '+state.name+'. A contribuição mensal é de R$ 100.'));
-   const choices=el('div','','contrib-choices');
-   for(const a of [100]){const b=button('R$ '+a+',00',()=>{amount=a;draw()},'contrib-choice'+(amount===a?' selected':''));b.setAttribute('aria-pressed',String(amount===a));choices.append(b)}
-   c.append(choices);
+   c.append(el('p','Olá, '+state.name+'. O valor mínimo é R$ 100,00.'));
+   const [vw,vi]=field('Valor da contribuição (R$)','number',amount,{min:100,max:999999,step:1,required:true});
+   c.append(vw,button('Atualizar valor',run(async()=>{
+    const n=Number(vi.value);if(!vi.reportValidity()||!Number.isInteger(n)||n<100||n>999999)throw Error('Informe um valor inteiro a partir de R$ 100.');
+    amount=n;draw();
+   }),'contrib-secondary'));
    if(state.pix){
     const box=el('div','','contrib-pix'),qr=el('div','','contrib-qr');
-    try{const code=qrcode(0,'M');code.addData(state.pix.payloads[String(amount)]);code.make();qr.innerHTML=code.createSvgTag(4,4)}catch(e){qr.textContent='QR indisponível'}
-    box.append(qr,el('b','Pix · '+state.pix.merchant),el('p','Escaneie o QR Code ou copie o código Pix.','contrib-muted'));
-    box.append(button('Copiar Pix e registrar tentativa',run(async()=>{
+    let payload=state.pix.payloads[String(amount)]||null;
+    const copy=button('Copiar Pix e registrar tentativa',run(async()=>{
+     if(!payload)throw Error('Aguarde a geração do Pix.');
      await call('intent',{month,amount});
-     if(window.copyContributionPix)await window.copyContributionPix(state.pix.payloads[String(amount)]);
-     else await navigator.clipboard.writeText(state.pix.payloads[String(amount)]);
+     if(window.copyContributionPix)await window.copyContributionPix(payload);
+     else await navigator.clipboard.writeText(payload);
      message.textContent='Intenção registrada. Código Pix copiado.';
-    })));
+    }));
+    const paint=()=>{try{const code=qrcode(0,'M');code.addData(payload);code.make();qr.innerHTML=code.createSvgTag(4,4)}catch(e){qr.textContent='QR indisponível'}};
+    if(payload)paint();else{
+     copy.disabled=true;qr.textContent='Gerando Pix…';
+     const requested=amount,requestedMonth=month;
+     call('pix',{month:requestedMonth,amount:requested}).then(result=>{
+      if(requested!==amount||requestedMonth!==month||!box.isConnected)return;
+      payload=result.payload;paint();copy.disabled=false;
+     }).catch(e=>{qr.textContent='Não foi possível gerar o Pix.';fail(e)});
+    }
+    box.append(qr,el('b','Pix · '+state.pix.merchant),el('p','Escaneie o QR Code ou copie o código Pix.','contrib-muted'));
+    box.append(copy);
     c.append(box);
    }else c.append(el('p','Pix ainda não configurado pela administração.','contrib-muted'));
    if(payment.status!=='paid'){
@@ -102,7 +146,7 @@
    };
    pagination(panels.pagamentos,members,u=>{
     const row=el('article','','contrib-person');const shown=displayStatus(u.status,u.deadline||adminData.deadline);row.append(el('b',u.name),el('span',statusText[shown],'contrib-badge '+shown));
-    const [aw,ai]=select('Valor',(Number(u.amount)===50?[['50','R$ 50,00 · histórico']]:[['100','R$ 100,00']]),String(u.amount||100));row.append(aw);
+    const [aw,ai]=field('Valor (R$)','number',u.amount||100,{min:Number(u.amount)===50?50:100,max:999999,step:1});row.append(aw);
     const intent=adminData.intents?.find(x=>x.user_id===u.id);
     if(intent && u.status!=='paid')row.append(el('p','Pix iniciado no app · pagamento ainda não confirmado','contrib-muted'));
     if(adminData.receipts?.includes(u.id))row.append(button('Consultar comprovante',run(async()=>{
@@ -149,7 +193,7 @@
        if(status==='paid')detail.append(el('p',(record.confirmationSource==='statement'?'Conciliado por extrato importado · registrado em ':'Confirmação pela gestão · registrada em ')+new Date(record.updated*1000).toLocaleString('pt-BR')));
       }
       const [dw,di]=field('Data do pagamento conferido','date',record?.paid_date||new Date().toISOString().slice(0,10));
-      const [aw,ai]=select('Valor',(Number(record?.amount)===50?[['50','R$ 50,00 · histórico']]:[['100','R$ 100,00']]),String(record?.amount||100));
+      const [aw,ai]=field('Valor (R$)','number',record?.amount||100,{min:Number(record?.amount)===50?50:100,max:999999,step:1});
       detail.append(aw,dw,button(status==='paid'?'Desfazer confirmação':'Confirmar recebimento',run(async()=>{
        if(!confirm(status==='paid'?'Desfazer sua confirmação?':'O crédito consta no extrato bancário?'))return;
        await call('admin/payment',{id:selectedPerson,month:m,status:status==='paid'?'pending':'paid',amount:Number(ai.value),paidDate:di.value});
@@ -178,7 +222,7 @@
     const res=await call('admin/import',{month,ofx:contents,apply:true});
     message.textContent=res.matches.length+' pagamento(s) conciliado(s).';await load();
    }));apply.disabled=true;
-   imp.append(el('h3','Conciliar extrato OFX'),el('p','Selecione o extrato do mês. Só são associados créditos de R$ 100 com identificador Pix correspondente. Confira a prévia antes de confirmar.','contrib-muted'),file,
+   imp.append(el('h3','Conciliar extrato OFX'),el('p','Selecione o extrato do mês. Só são associados créditos de R$ 100 ou mais com identificador Pix correspondente. Confira a prévia antes de confirmar.','contrib-muted'),file,
     button('Examinar extrato',run(async()=>{
      if(!file.files[0])throw Error('Selecione um extrato OFX.');
      contents=await file.files[0].text();const res=await call('admin/import',{month,ofx:contents,apply:false});
@@ -214,4 +258,37 @@
   wrap.append(el('p','Carregando cartela…','contrib-muted'));
   try{await load()}catch(e){wrap.replaceChildren(message);fail(e)}
  };
+})();
+
+/* Refresh the private reminder inbox while the app is open. */
+(() => {
+ let busy=false;
+ async function sync(){
+  if(busy||!window.CloudSync?.configured()||!window.contributionApi)return;
+  busy=true;
+  try{
+   const data=await contributionApi('/api/contributions/me');
+   if(window.MonthlyNotifications)MonthlyNotifications.schedule(JSON.stringify(data.reminderPlan||[]));
+   if(data.role==='admin')return;
+   for(const r of data.reminders||[]){
+    if(r.read_at)continue;
+    const key='ase:monthly-alert:'+data.userId+':'+r.month+':'+r.threshold;
+    if(localStorage.getItem(key))continue;
+    if(!window.MonthlyNotifications&&('Notification' in window)&&Notification.permission==='granted'){
+     const title='Mensalidade · Asé Kwe Kesan',options={body:'Vencimento em '+r.due_date.split('-').reverse().join('/')+'.',tag:key};
+     try{const reg=await navigator.serviceWorker?.getRegistration();if(reg)await reg.showNotification(title,options);else new Notification(title,options);localStorage.setItem(key,'1')}catch(_){}
+    }
+   }
+  }catch(_){}finally{busy=false}
+ }
+ window.refreshMonthlyNotifications=sync;
+ window.enableMonthlyAlerts=async()=>{
+  if(window.MonthlyNotifications){MonthlyNotifications.enable();return}
+  if(!('Notification' in window))throw Error('Notificações não disponíveis neste navegador.');
+  const permission=await Notification.requestPermission();
+  if(permission!=='granted')throw Error('Permissão de notificações não concedida.');
+  await sync();
+ };
+ window.addEventListener('DOMContentLoaded',()=>{setTimeout(sync,1500);setInterval(sync,300000)});
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});
 })();

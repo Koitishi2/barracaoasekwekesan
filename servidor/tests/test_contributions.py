@@ -43,6 +43,21 @@ class ContributionsTest(unittest.TestCase):
   self.assertEqual(self.call('/api/contributions/admin/user',self.admin,{'name':'Outra Pessoa','login':'outro.teste','password':'senha-teste-12345','role':'filho'})[0],200)
   self.assertEqual(self.call('/api/contributions/admin/user',self.admin,{'id':'admin','role':'filho','active':False})[0],400)
 
+ def test_variable_contribution(self):
+  _,member=self.call('/api/register',data={'name':'Valor Teste','login':'valor.teste','password':'senha-teste-12345'})
+  token=member['token'];month=contributions.current_month()
+  self.call('/api/contributions/admin/pix',self.admin,{'key':'teste@example.com','merchant':'Casa Teste','city':'Rio'})
+  route='/api/contributions/'
+  for amount in (99,-1,100.5,True,'150'):
+   self.assertEqual(self.call(route+'pix',token,{'month':month,'amount':amount})[0],400)
+  code,result=self.call(route+'pix',token,{'month':month,'amount':150})
+  self.assertEqual(code,200);self.assertIn('5406150.00',result['payload'])
+  self.assertEqual(self.call(route+'intent',token,{'month':month,'amount':150})[0],200)
+  self.assertEqual(self.call(route+'report',token,{'month':month,'amount':150})[0],200)
+  self.assertEqual(self.call(route+'admin/payment',self.admin,{'id':member['id'],'month':month,'amount':150,'status':'paid'})[0],200)
+  state=self.call(route+'me?month='+month,token)[1]
+  self.assertIn(month,state['monthlyPaid']);self.assertEqual(state['payment']['amount'],150)
+
  def test_statement(self):
   _,member=self.call('/api/register',data={'name':'Extrato Teste','login':'extrato.teste','password':'senha-teste-12345'})
   uid=member['id'];token=member['token'];month='2026-12'

@@ -1,10 +1,13 @@
 # Histórico de versões
 
-## Em desenvolvimento — Proteção de XP
+## 0.0.70 — Mensalidade e calendário
 
-- O servidor limita a escuta creditada pelo tempo decorrido e pela cobertura da faixa.
-- Sessões simultâneas da mesma conta não acumulam XP. Saltos e pausas são testados.
-
+- Calendário anual com 12 meses e indicação de pagamentos confirmados.
+- Layout com moedas e velas animadas, respeitando movimento reduzido.
+- Valor mínimo de R$ 100, com valor superior editável e Pix correspondente.
+- Lembretes de vencimento em 10, 5, 2 e 1 dia, com notificações Android.
+- Sincronização da interface Android e web e validação de valores no servidor.
+- Mantida a proteção de escuta contra saltos e sessões simultâneas.
 
 ## 0.0.69 — Cores e movimento
 

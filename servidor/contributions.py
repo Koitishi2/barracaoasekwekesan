@@ -1,5 +1,5 @@
 import base64, binascii, hashlib, hmac, json, re, secrets, time, unicodedata, uuid
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta, date
 from urllib.parse import parse_qs, urlsplit
 
 def initialize(db):
@@ -27,6 +27,9 @@ def initialize(db):
         amount INTEGER NOT NULL, created INTEGER NOT NULL, PRIMARY KEY(user_id,month));
       CREATE TABLE IF NOT EXISTS contribution_receipts(user_id TEXT NOT NULL, month TEXT NOT NULL, mime TEXT NOT NULL,
         content BLOB NOT NULL, PRIMARY KEY(user_id,month));
+      CREATE TABLE IF NOT EXISTS contribution_reminders(user_id TEXT NOT NULL, month TEXT NOT NULL,
+        threshold INTEGER NOT NULL, due_date TEXT NOT NULL, created INTEGER NOT NULL, read_at INTEGER,
+        PRIMARY KEY(user_id,month,threshold));
       CREATE TABLE IF NOT EXISTS contribution_audit(id TEXT PRIMARY KEY, actor TEXT NOT NULL, action TEXT NOT NULL, target TEXT NOT NULL, created INTEGER NOT NULL);
     ''')
 
@@ -60,6 +63,73 @@ def person_due(db,uid,month,day):
     info['overdue']=info['mode']=='overdue' or (info['mode']=='auto' and info['days']<0)
     return info
 
+# Illustrative cultural motifs, created for this application.
+REWARD_NAMES = (
+ 'Semente de axé','Roda de folhas','Toque do atabaque','Brilho do agogô',
+ 'Luz da quartinha','Caminho de pemba','Brisa das águas','Folhas ao vento',
+ 'Batida da roda','Canto da manhã','Estrela da gira','Memória do barracão',
+ 'Folha de alecrim','Folha de alfazema','Ramo de arruda','Banho de ervas',
+ 'Círculo de pemba','Toque de couro','Madeira do atabaque','Ritmo do agogô',
+ 'Canto de caboclo','Palavra de preto velho','Roda de umbanda','Caminho de Exu',
+ 'Água de moringa','Luz do amanhecer','Folha de manjericão','Vento da mata',
+ 'Canto da encruzilhada','Eco da roda','Toque da casa','Raiz de memória',
+ 'Roda de candomblé','Sopro das folhas','Brilho da cabaça','Fio de contas',
+ 'Ritmo de Angola','Canto de lembrança','Círculo de luz','Água corrente',
+ 'Folhas da casa','Sons da tradição','Caminho das águas','Roda de gerações',
+ 'Memória das folhas','Canto da comunidade','Quatro rodas de tempo','Legado do barracão'
+)
+REMINDER_DAYS=(10,5,2,1)
+
+def month_number(month):
+    year,number=map(int,month.split('-'))
+    return year*12+number-1
+
+def reward_state(db,uid,current=None):
+    current=current or current_month()
+    paid=[r[0] for r in db.execute("SELECT month FROM contributions WHERE user_id=? AND status='paid' AND month<=? ORDER BY month",(uid,current))]
+    best=run=0;previous=None
+    for month in paid:
+        n=month_number(month)
+        run=run+1 if previous is not None and n==previous+1 else 1
+        best=max(best,run);previous=n
+    current_run=run if previous in (month_number(current),month_number(current)-1) else 0
+    return {'streak':current_run,'best':best,'rewards':[
+        {'months':i+1,'name':name,'unlocked':best>=i+1} for i,name in enumerate(REWARD_NAMES)]}
+
+def upcoming_months(current=None):
+    current=current or current_month()
+    y,m=map(int,current.split('-'))
+    return [current,f'{y+(m==12):04d}-{m%12+1:02d}']
+
+def reminder_plan(db,uid):
+    pref=db.execute('SELECT due_day FROM contribution_preferences WHERE id=1').fetchone()
+    day=pref['due_day'] if pref else 10
+    plan=[]
+    for month in upcoming_months():
+        paid=db.execute("SELECT status FROM contributions WHERE user_id=? AND month=?",(uid,month)).fetchone()
+        if paid and paid['status']=='paid':continue
+        due=person_due(db,uid,month,day)
+        if due['mode']=='auto':plan.append({'month':month,'due':due['due']})
+    return plan
+
+def refresh_reminders(db,uid=None):
+    users=db.execute("SELECT id FROM users WHERE active=1 AND role!='admin' AND removed_at IS NULL"+(" AND id=?" if uid else ""),(uid,) if uid else ()).fetchall()
+    for user in users:
+        person=user['id']
+        for entry in reminder_plan(db,person):
+            due=entry['due']
+            today=(datetime.now(timezone.utc)-timedelta(hours=3)).date()
+            days=(date.fromisoformat(due)-today).days
+            if days not in REMINDER_DAYS:continue
+            db.execute('INSERT OR IGNORE INTO contribution_reminders(user_id,month,threshold,due_date,created) VALUES(?,?,?,?,?)',
+              (person,entry['month'],days,due,int(time.time())))
+
+def reminder_list(db,uid):
+    return [dict(r) for r in db.execute("""SELECT r.month,r.threshold,r.due_date,r.created,r.read_at
+      FROM contribution_reminders r LEFT JOIN contributions c ON c.user_id=r.user_id AND c.month=r.month
+      WHERE r.user_id=? AND (c.status IS NULL OR c.status!='paid')
+      ORDER BY r.created DESC LIMIT 48""",(uid,))]
+
 def receipt_data(value):
     if not isinstance(value,dict):raise ValueError('Comprovante inválido.')
     mime=value.get('mime','')
@@ -86,6 +156,11 @@ def clean_ascii(value,limit):
 
 def payment_txid(uid,month):
     return hashlib.sha256(('ase:'+uid+':'+month).encode()).hexdigest()[:25].upper()
+
+def contribution_amount(value):
+    if type(value) is not int or not 100 <= value <= 999999:
+        raise ValueError('Informe um valor inteiro de R$ 100 a R$ 999.999.')
+    return value
 
 def pix_payload(settings,amount,txid='***'):
     def tlv(tag,value): return tag+f'{len(value):02d}'+value
@@ -126,10 +201,22 @@ def handle(h,method,path,connect,digest):
                 if settings:pix={'key':settings['pix_key'],'merchant':settings['merchant'],'payloads':{str(a):pix_payload(settings,a,payment_txid(user['id'],month)) for a in (100,)}}
                 source=payment.pop('source',None)
                 payment['receipt']=bool(db.execute('SELECT 1 FROM contribution_receipts WHERE user_id=? AND month=?',(user['id'],month)).fetchone())
-                return committed_reply(200,{'role':'admin' if admin else 'filho','name':user['name'],'month':month,'payment':payment,'pix':pix,'deadline':person_due(db,user['id'],month,due_day),'phoneLinked':bool(db.execute('SELECT 1 FROM recovery_phones WHERE user_id=?',(user['id'],)).fetchone()),'confirmationSource':(source or 'manual') if payment['status']=='paid' else None})
+                refresh_reminders(db,user['id'])
+                return committed_reply(200,{'userId':user['id'],'reminderPlan':reminder_plan(db,user['id']),'rewards':reward_state(db,user['id']),'monthlyPaid':[r[0] for r in db.execute("SELECT month FROM contributions WHERE user_id=? AND status='paid' AND month LIKE ?",(user['id'],month[:4]+'-%'))],'reminders':reminder_list(db,user['id']),'role':'admin' if admin else 'filho','name':user['name'],'month':month,'payment':payment,'pix':pix,'deadline':person_due(db,user['id'],month,due_day),'phoneLinked':bool(db.execute('SELECT 1 FROM recovery_phones WHERE user_id=?',(user['id'],)).fetchone()),'confirmationSource':(source or 'manual') if payment['status']=='paid' else None})
+            if method=='POST' and endpoint=='reminders/read':
+                month=month_value(data.get('month',''));threshold=data.get('threshold')
+                if threshold not in REMINDER_DAYS:raise ValueError('Lembrete inválido.')
+                db.execute('UPDATE contribution_reminders SET read_at=? WHERE user_id=? AND month=? AND threshold=?',
+                  (int(time.time()),user['id'],month,threshold))
+                return committed_reply(200,{'ok':True})
+            if method=='POST' and endpoint=='pix':
+                month=month_value(data.get('month',''));amount=contribution_amount(data.get('amount'))
+                if not settings:raise ValueError('Pix não configurado.')
+                return committed_reply(200,{'payload':pix_payload(settings,amount,payment_txid(user['id'],month))})
             if method=='POST' and endpoint=='intent':
                 month=month_value(data.get('month',''));amount=data.get('amount')
-                if month!=current_month() or amount != 100:raise ValueError('Mês ou valor inválido.')
+                contribution_amount(amount)
+                if month!=current_month():raise ValueError('Mês inválido.')
                 row=db.execute('SELECT status FROM contributions WHERE user_id=? AND month=?',(user['id'],month)).fetchone()
                 if row and row['status']=='paid':return committed_reply(409,{'error':'Pagamento já confirmado.'})
                 db.execute('INSERT OR REPLACE INTO contribution_intents VALUES(?,?,?,?)',(user['id'],month,amount,int(time.time())))
@@ -137,7 +224,7 @@ def handle(h,method,path,connect,digest):
                 return committed_reply(200,{'ok':True})
             if method=='POST' and endpoint=='report':
                 month=month_value(data.get('month',''));amount=data.get('amount')
-                if amount != 100:raise ValueError('A contribuição é de R$ 100.')
+                contribution_amount(amount)
                 row=db.execute('SELECT status FROM contributions WHERE user_id=? AND month=?',(user['id'],month)).fetchone()
                 if row and row['status']=='paid':return committed_reply(409,{'error':'Pagamento já confirmado.'})
                 if data.get('receipt'):
@@ -177,24 +264,24 @@ def handle(h,method,path,connect,digest):
                         unmatched+=1;continue
                     fit=tag('FITID');memo=(tag('MEMO')+' '+tag('NAME')).upper()
                     ids=[tx for tx in mapping if tx in memo]
-                    if tag('TRNTYPE').upper()!='CREDIT' or value!=100 or not fit or len(ids)!=1:unmatched+=1;continue
+                    if tag('TRNTYPE').upper()!='CREDIT' or value<100 or value>999999 or value!=value.to_integral_value() or not fit or len(ids)!=1:unmatched+=1;continue
                     ref=hashlib.sha256(('ofx:'+fit).encode()).hexdigest()
                     uid=mapping[ids[0]]['id']
                     if ref in seen or db.execute('SELECT 1 FROM contribution_imports WHERE ref=?',(ref,)).fetchone():continue
                     seen.add(ref)
                     old=db.execute('SELECT status FROM contributions WHERE user_id=? AND month=?',(uid,month)).fetchone()
                     if old and old['status']=='paid':continue
-                    matches.append({'id':uid,'name':mapping[ids[0]]['name'],'date':date,'ref':ref})
+                    matches.append({'id':uid,'name':mapping[ids[0]]['name'],'date':date,'ref':ref,'amount':int(value)})
                 # A duplicate charge identifier requires human review.
                 counts={m['id']:sum(x['id']==m['id'] for x in matches) for m in matches}
                 unique=[m for m in matches if counts[m['id']]==1]
                 if data.get('apply') is True:
                     for m in unique:
                         db.execute('''INSERT INTO contributions(user_id,month,status,amount,updated,reviewed_by,paid_date,source,bank_ref)
-                          VALUES(?,?,'paid',100,?,?,?,?,?) ON CONFLICT(user_id,month) DO UPDATE SET
-                          status='paid',amount=100,updated=excluded.updated,reviewed_by=excluded.reviewed_by,
+                          VALUES(?,?,'paid',?,?,?,?,?,?) ON CONFLICT(user_id,month) DO UPDATE SET
+                          status='paid',amount=excluded.amount,updated=excluded.updated,reviewed_by=excluded.reviewed_by,
                           paid_date=excluded.paid_date,source=excluded.source,bank_ref=excluded.bank_ref''',
-                          (m['id'],month,int(time.time()),user['id'],m['date'],'statement',m['ref']))
+                          (m['id'],month,m['amount'],int(time.time()),user['id'],m['date'],'statement',m['ref']))
                         db.execute('INSERT INTO contribution_imports VALUES(?,?,?)',(m['ref'],m['id'],month))
                         audit(db,user['id'],'statement_matched',m['id']+':'+month)
                 return committed_reply(200,{'matches':[{k:v for k,v in m.items() if k!='ref'} for m in unique],
@@ -260,9 +347,11 @@ def handle(h,method,path,connect,digest):
                 uid=str(data.get('id',''));month=month_value(data.get('month',''));status=data.get('status');amount=data.get('amount')
                 target=db.execute('SELECT role FROM users WHERE id=?',(uid,)).fetchone()
                 if not target or target['role']=='admin' or status not in ('paid','pending'):raise ValueError('Pagamento inválido.')
-                if amount != 100:
+                if not (status=='pending' and amount==50):
+                    contribution_amount(amount)
+                else:
                     old=db.execute('SELECT amount FROM contributions WHERE user_id=? AND month=?',(uid,month)).fetchone()
-                    if status!='pending' or amount!=50 or not old or old['amount']!=50:raise ValueError('A contribuição é de R$ 100.')
+                    if not old or old['amount']!=50:raise ValueError('Valor histórico inválido.')
                 if status=='pending':
                     previous=db.execute('SELECT status,reviewed_by FROM contributions WHERE user_id=? AND month=?',(uid,month)).fetchone()
                     if previous and previous['status']=='paid' and previous['reviewed_by']!=user['id']:

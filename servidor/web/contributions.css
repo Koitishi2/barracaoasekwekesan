@@ -17,3 +17,12 @@
 .contrib-history-detail{border-top:1px solid #42634c}
 
 .contrib-badge.overdue,.contrib-month.overdue{background:#702e2e;color:#ffe0d8;border-color:#bf6464}
+.monthly-portal-art{overflow:hidden;border-radius:14px;background:radial-gradient(ellipse at 50% 85%,#984f42,#382039 55%,#24182b);border:1px solid #a46d58}
+.monthly-portal-art svg{display:block;width:100%;max-height:200px}
+.monthly-flame{transform-origin:50% 75%;animation:monthly-flicker 2s ease-in-out infinite alternate}
+@keyframes monthly-flicker{0%{opacity:.85;filter:drop-shadow(0 0 3px #ffb85c)}50%{opacity:1;filter:drop-shadow(0 0 9px #ffb85c)}100%{opacity:.94;filter:drop-shadow(0 0 5px #ffb85c)}}
+.monthly-year-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.monthly-year-cell{min-height:44px;border:1px solid #84596e;border-radius:10px;background:#352439;color:#e0c5d1;font:inherit;cursor:pointer}
+.monthly-year-cell.confirmed{background:#624052;border-color:#ffbd78;color:#ffe0b3}
+.monthly-count{color:#ffbd78;font-weight:700}
+@media(prefers-reduced-motion:reduce){.monthly-flame{animation:none}}

@@ -2,10 +2,16 @@
 
 Aplicativo Android e versão web instalável para organizar cantos, gravar e ouvir áudio, acompanhar letras em karaokê e estudar toques de atabaque.
 
-## Versão do código · 0.0.67
+## Versão do código · 0.0.70
 
 Android e aplicativo web usam a mesma versão definida em `android/app/build.gradle`.
 A versão Android publicada está em [GitHub Releases](https://github.com/Koitishi2/barracaoasekwekesan/releases/latest). A versão web publicada pode ser consultada no [manifesto web](https://cantos.umaamigaarquiteta.cloud/mobile/release.json).
+
+## Mensalidade
+
+O calendário mostra os 12 meses do ano e os pagamentos confirmados pela gestão. O valor mínimo é R$ 100 e pode ser aumentado em reais inteiros. O QR Code Pix usa o valor escolhido. A confirmação depende da gestão ou da conciliação de extrato.
+
+Os lembretes são exibidos com 10, 5, 2 e 1 dia de antecedência. As notificações Android dependem da permissão do dispositivo.
 
 ## Revisão do acervo
 

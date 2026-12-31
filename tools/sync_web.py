@@ -6,7 +6,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ANDROID = ROOT / "android/app/src/main/assets"
 WEB = ROOT / "servidor/web/mobile"
 GRADLE = ROOT / "android/app/build.gradle"
-WEB_REVISION = "amanhecer6"
+WEB_REVISION = "mensalidade7"
 SHARED = (
     "abertura.mp4", "alignment.js", "app.js", "arte.jpg", "auth-gate.css",
     "auth-gate.js", "calendar.js", "contributions-adapter.js", "contributions-ui.js",
@@ -46,7 +46,7 @@ def outputs():
             ui = replace_once(ui, "let contents='';", """const pasted=el('textarea');pasted.placeholder='Cole aqui o conteúdo do extrato OFX';pasted.rows=5;pasted.setAttribute('aria-label','Conteúdo OFX');const pasteLabel=el('label','Ou cole o conteúdo OFX','contrib-field');pasteLabel.append(pasted);
    let contents='';""")
             ui = replace_once(ui, "file.onchange=()=>{contents='';result.textContent='';", "pasted.oninput=()=>{contents='';apply.disabled=true;result.textContent='';if(pasted.value)file.value=''};\n   file.onchange=()=>{if(file.files[0])pasted.value='';contents='';result.textContent='';")
-            ui = replace_once(ui, "100 com identificador Pix correspondente. Confira a prévia antes de confirmar.','contrib-muted'),file,", "100 com identificador Pix correspondente. Confira a prévia antes de confirmar.','contrib-muted'),file,pasteLabel,")
+            ui = replace_once(ui, "100 ou mais com identificador Pix correspondente. Confira a prévia antes de confirmar.','contrib-muted'),file,", "100 ou mais com identificador Pix correspondente. Confira a prévia antes de confirmar.','contrib-muted'),file,pasteLabel,")
             ui = replace_once(ui, "if(!file.files[0])throw Error('Selecione um extrato OFX.');\n     contents=await file.files[0].text();", "if(!file.files[0]&&!pasted.value.trim())throw Error('Selecione um extrato OFX ou cole seu conteúdo.');\n     contents=file.files[0]?await file.files[0].text():pasted.value.trim();if(contents.length>2*1024*1024)throw Error('Extrato acima de 2 MB.');")
             data=ui.encode()
         out[file] = data

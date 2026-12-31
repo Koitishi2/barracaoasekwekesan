@@ -21,6 +21,7 @@ public class MainActivity extends Activity {
     private SpeechReader reader;
     private CloudSync cloud;
     private ContributionsBridge contributions;
+    private MonthlyNotifications monthlyNotifications;
     private UpdateManager updater;
     private SecureBackup backup;
     private java.io.File pendingBackupFile;
@@ -45,6 +46,7 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(recordings, "Recordings");
         cloud=new CloudSync(this,recordings);web.addJavascriptInterface(cloud,"CloudSync");
         contributions=new ContributionsBridge(this,cloud);web.addJavascriptInterface(contributions,"ContributionsBridge");
+        monthlyNotifications=new MonthlyNotifications(this);web.addJavascriptInterface(monthlyNotifications,"MonthlyNotifications");
         backup=new SecureBackup(this,recordings);web.addJavascriptInterface(backup,"Backup");
         updater=new UpdateManager(this);web.addJavascriptInterface(updater,"Updater");
         reader=new SpeechReader(this);web.addJavascriptInterface(reader,"Reader");
@@ -117,8 +119,12 @@ public class MainActivity extends Activity {
             if(web!=null)web.evaluateJavascript("window.recordingEvent && window.recordingEvent("+json+")",null);
         }});
     }
+    void notifyMonthlyPermission(boolean granted){
+        runOnUiThread(()->{if(web!=null)web.evaluateJavascript("window.refreshMonthlyNotifications?.()",null);});
+    }
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results) {
         super.onRequestPermissionsResult(code,permissions,results);
+        if(code==89&&monthlyNotifications!=null)monthlyNotifications.permissionResult(results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED);
         if(code==83&&recordings!=null)recordings.permissionResult(results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED);
         if(code==84&&recordings!=null)recordings.levelPermissionResult(results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED);
     }

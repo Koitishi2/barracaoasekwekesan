@@ -1,5 +1,11 @@
 # Histórico de versões
 
+## 0.0.73 — Paleta roxa
+
+- Substituídas as superfícies verdes herdadas por tons roxos no aplicativo e na web.
+- Revisados formulários, abas, calendário, indicadores e fundo do cabeçalho.
+- Mantidos os destaques quentes e os textos de situação para legibilidade.
+
 ## 0.0.72 — Gestão de pessoas
 
 - Lista pesquisável e ficha lateral com calendário de 12 meses.

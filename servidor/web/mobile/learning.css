@@ -1,7 +1,7 @@
 /* Shared learning interface */
 .learn-shell{max-width:980px;margin:0 auto;padding:18px 14px 36px;color:#f8e8c8}
 .learn-shell *{box-sizing:border-box}
-.learn-hero{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:210px;padding:24px;border-radius:24px;border:1px solid #b58a44;background:radial-gradient(ellipse at 90% 10%,#486645 0%,transparent 52%),linear-gradient(130deg,#163e2d,#102c21);box-shadow:0 9px 25px #0003}
+.learn-hero{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:210px;padding:24px;border-radius:24px;border:1px solid #b58a44;background:radial-gradient(ellipse at 90% 10%,#614566 0%,transparent 52%),linear-gradient(130deg,#39183c,#29112b);box-shadow:0 9px 25px #0003}
 .learn-hero:before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.09;background:repeating-linear-gradient(45deg,transparent 0 12px,#f4ca76 13px 14px,transparent 15px 25px)}
 .learn-hero>div{position:relative;z-index:1;flex:1;min-width:0}
 .learn-art{width:clamp(95px,29%,230px);flex-shrink:0;filter:drop-shadow(0 8px 10px #0005)}
@@ -11,32 +11,32 @@
 .learn-shell h2{font-size:clamp(22px,4vw,30px)}
 .learn-shell p{font:400 15px/1.55 system-ui,sans-serif;color:#ded8c4}
 .learn-primary,.learn-btn,.learn-tile{font:700 14px/1.3 system-ui,sans-serif;cursor:pointer}
-.learn-primary{background:#f4c572;color:#192b1c;border:1px solid #ffe2a2;border-radius:12px;padding:13px 17px}
-.learn-btn{background:#1a402f;color:#ffe3a8;border:1px solid #65816a;border-radius:10px;padding:10px 13px}
+.learn-primary{background:#f4c572;color:#29192b;border:1px solid #ffe2a2;border-radius:12px;padding:13px 17px}
+.learn-btn{background:#3d1a40;color:#ffe3a8;border:1px solid #7e6581;border-radius:10px;padding:10px 13px}
 .learn-shell button:focus-visible,.learn-shell input:focus-visible{outline:3px solid #ffc85d;outline-offset:3px}
-.learn-card,.learn-step,.learn-tile,.learn-badge{background:#153629;border:1px solid #49654f;border-radius:17px}
+.learn-card,.learn-step,.learn-tile,.learn-badge{background:#331635;border:1px solid #624965;border-radius:17px}
 .learn-card{margin:15px 0;padding:18px}
 .learn-heading{margin:22px 0 12px!important}
 .learn-grid,.learn-badges{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .learn-tile{color:#fae8c5;text-align:left;padding:16px;display:flex;flex-direction:column;gap:5px;min-height:105px}
 .learn-tile span{color:#f3c36b;font-size:22px}
-.learn-tile small,.learn-step small,.learn-badge small,.learn-progress small{display:block;color:#c4d0bc;font:400 12px/1.45 system-ui,sans-serif}
+.learn-tile small,.learn-step small,.learn-badge small,.learn-progress small{display:block;color:#ccbcd0;font:400 12px/1.45 system-ui,sans-serif}
 .learn-progress>div{display:flex;justify-content:space-between;align-items:center;color:#f6cb80}
 .learn-progress progress{display:block;width:100%;height:12px;margin:9px 0;border:0;border-radius:10px;overflow:hidden;accent-color:#e6b657}
-.learn-progress progress::-webkit-progress-bar{background:#304d39}
+.learn-progress progress::-webkit-progress-bar{background:#4a304d}
 .learn-progress progress::-webkit-progress-value{background:linear-gradient(90deg,#b48a3f,#f6d783)}
 .learn-tabs,.learn-actions{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
-.learn-tabs [aria-pressed=true]{background:#f4c572;color:#192b1c}
+.learn-tabs [aria-pressed=true]{background:#f4c572;color:#29192b}
 .learn-list{display:grid;gap:10px}
 .learn-step{padding:12px;display:flex;align-items:center;gap:12px;margin:8px 0}
 .learn-step>div,.learn-badge>div{flex:1;min-width:0;overflow-wrap:anywhere}
 .learn-step b,.learn-badge b{color:#ffe8bd}
-.learn-number,.learn-badge>span{display:grid;place-items:center;flex-shrink:0;width:36px;height:36px;border-radius:12px;background:#31583b;color:#ffd078;font-weight:800}
+.learn-number,.learn-badge>span{display:grid;place-items:center;flex-shrink:0;width:36px;height:36px;border-radius:12px;background:#543158;color:#ffd078;font-weight:800}
 .learn-badge{display:flex;align-items:center;gap:10px;padding:12px}
 .learn-badge.locked{opacity:.75}
 .learn-badge.earned{border-color:#c2994f}
 .learn-card audio{width:100%;margin:10px 0}
-.learn-card fieldset{border:1px solid #49654f;border-radius:12px;margin:14px 0;padding:12px}
+.learn-card fieldset{border:1px solid #624965;border-radius:12px;margin:14px 0;padding:12px}
 .learn-card legend{color:#ffe0a0;font-weight:700}
 .learn-option{display:flex;align-items:center;gap:8px;padding:9px;color:#f8e8c8}
 .learn-option input{accent-color:#efbd65}
@@ -48,9 +48,9 @@ body[data-page=home] #main,body[data-page=learning] #main,body[data-page=more] #
 body .brand,body:not([data-page="home"]) .brand:not(:has(+ main .dashboard)){
  height:auto;min-height:66px;display:flex;align-items:center;justify-content:flex-start;flex-wrap:wrap;
  gap:8px 12px;padding:10px max(14px,calc((100vw - 980px)/2));border-radius:0;
- background:#0c2a1e;border-bottom:1px solid #45634d;overflow:visible;isolation:auto
+ background:#251026;border-bottom:1px solid #604563;overflow:visible;isolation:auto
 }
-body .brand:before{content:"";width:42px;height:42px;flex:0 0 42px;border:1px solid #a38044;border-radius:12px;background:#102b1d url("logo.png") center/cover no-repeat}
+body .brand:before{content:"";width:42px;height:42px;flex:0 0 42px;border:1px solid #a38044;border-radius:12px;background:#28112a url("logo.png") center/cover no-repeat}
 body .brand .brand-art{display:none}
 body .brand .brand-copy{display:contents;position:static;text-shadow:none}
 body .brand .brand-kicker,body .brand .brand-copy>span{display:none}
@@ -64,7 +64,7 @@ body .brand .account-indicator[hidden],body .brand .android-apk-download[hidden]
 
 /* Header layout verified at narrow widths. */
 
-.learn-toast{position:fixed;z-index:1001;top:12px;left:50%;transform:translateX(-50%);padding:12px 18px;border:1px solid #e6bd6d;border-radius:12px;background:#163a29;color:#ffe3a8;font:700 14px system-ui;box-shadow:0 4px 16px #0006}
+.learn-toast{position:fixed;z-index:1001;top:12px;left:50%;transform:translateX(-50%);padding:12px 18px;border:1px solid #e6bd6d;border-radius:12px;background:#361739;color:#ffe3a8;font:700 14px system-ui;box-shadow:0 4px 16px #0006}
 
 
 /* Amanhecer */
@@ -135,7 +135,7 @@ body .brand .pwa-install-btn,body .brand .android-apk-download,body .brand .reco
 .learn-groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:12px}
 .learn-coming{border:1px dashed #87536a;border-radius:10px;padding:10px;color:#e1c8c8}
 
-.learn-listen .canto-immersive-stage{background:radial-gradient(ellipse at 15% 45%,#226043,transparent 56%),radial-gradient(ellipse at 90% 35%,#842d41,transparent 56%),#17291e;background-size:140% 140%;animation:study-light 9s ease-in-out infinite alternate}
+.learn-listen .canto-immersive-stage{background:radial-gradient(ellipse at 15% 45%,#59265c,transparent 56%),radial-gradient(ellipse at 90% 35%,#842d41,transparent 56%),#271729;background-size:140% 140%;animation:study-light 9s ease-in-out infinite alternate}
 .learn-listen .canto-stage-lyric{color:#fff0c8;text-shadow:0 0 16px #ef9d4870,0 2px 8px #000}
 .learn-listen .canto-lyrics{max-height:38vh;overflow:auto}
 @keyframes study-light{from{background-position:0% 40%}to{background-position:100% 60%}}

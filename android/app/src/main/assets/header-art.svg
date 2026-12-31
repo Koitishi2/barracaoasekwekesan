@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 116" preserveAspectRatio="xMidYMid slice">
 <defs>
- <radialGradient id="bg"><stop stop-color="#146338"/><stop offset=".6" stop-color="#07371f"/><stop offset="1" stop-color="#02170e"/></radialGradient>
+ <radialGradient id="bg"><stop stop-color="#512354"/><stop offset=".6" stop-color="#2a122c"/><stop offset="1" stop-color="#110712"/></radialGradient>
  <linearGradient id="wood"><stop stop-color="#451707"/><stop offset=".24" stop-color="#b95b13"/><stop offset=".48" stop-color="#ffd076"/><stop offset=".68" stop-color="#8e340b"/><stop offset="1" stop-color="#361006"/></linearGradient>
  <linearGradient id="hide" x2=".1" y2="1"><stop stop-color="#fff0a4"/><stop offset=".5" stop-color="#e5a442"/><stop offset="1" stop-color="#9a4b12"/></linearGradient>
  <pattern id="weave" width="19" height="19" patternUnits="userSpaceOnUse"><path d="M0 9.5 9.5 0 19 9.5 9.5 19Z M4 9.5 9.5 4 15 9.5 9.5 15Z" fill="none" stroke="#bf862d" stroke-opacity=".19"/></pattern>
@@ -13,7 +13,7 @@
   <ellipse cx="30" cy="13" rx="25" ry="7" fill="none" stroke="#a66223" stroke-width="1"/>
   <path d="M2 15 Q29 33 58 15" fill="none" stroke="#ffcc6a" stroke-width="3"/>
  </g>
- <g id="leaf" fill="#327644" stroke="#81aa49" stroke-width=".7">
+ <g id="leaf" fill="#6f3276" stroke="#9649aa" stroke-width=".7">
   <path d="M0 0 Q-18 -30 -39 -30 Q-21 -6 0 0Z"/><path d="M0 0 Q-5 -33 10 -44 Q15 -15 0 0Z"/>
   <path d="M0 0 Q18 -31 39 -27 Q26 -6 0 0Z"/><path d="M-35 -26 0 0 9 -39 M0 0 34 -23" fill="none"/>
  </g>

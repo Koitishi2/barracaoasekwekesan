@@ -228,12 +228,44 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(self.call(path,'POST',self.member('Sincronizador')['token'],headers=headers)[0],403)
         self.assertEqual(self.call(path,'POST',self.admin,headers={'If-Match':'0'})[0],409)
         words=[{'word':'Exu','start':0.1,'end':0.4},{'word':'chegou','start':0.5,'end':0.9}]
-        with patch.object(server,'transcribe_audio',return_value=([{'words':words}],'Exu chegou','test')):
+        with patch.object(server,'transcribe_audio',return_value=([{'words':words,'timing':'word'}],'Exu chegou','test')):
             code,_,body=self.call(path,'POST',self.admin,headers=headers)
         self.assertEqual(code,200);self.assertEqual(json.loads(body)['rows'][0]['text'],'Exu chegou')
         with patch.object(server,'transcribe_audio',return_value=([{'words':[]}],'','test')):
             self.assertEqual(self.call(path,'POST',self.admin,headers=headers)[0],422)
         self.assertEqual(json.loads(self.call('/api/songs/'+sid)[2])['revision'],1)
+
+    def test_alignment_rejects_missing_repeated_verses_and_estimates(self):
+        words=[{'word':'Exu','start':0.1,'end':0.4},{'word':'chegou','start':0.5,'end':0.9}]
+        source=[{'words':words,'timing':'word'}]
+        with self.assertRaisesRegex(ValueError,'correspondência incerta'):
+            server.transcription_quality.align_existing_lyrics(['Exu chegou','Exu chegou'],2,source)
+        with self.assertRaisesRegex(ValueError,'tempos de palavras'):
+            server.transcription_quality.align_existing_lyrics(['Exu chegou'],1,[{'words':words,'timing':'word-aligned-estimate'}])
+        rows=server.transcription_quality.align_existing_lyrics(['Exu chegou'],1,source)
+        self.assertEqual(rows[0]['start'],0.1)
+
+    def test_sync_quality_failure_tries_gemini(self):
+        server.save_transcription_keys(self.root,{'primaryKey':'fake-google-key-123456789012345',
+            'qwenKey':'fake-qwen-key-123456789012345','qwenWorkspace':'workspace-123','qwenRegion':'singapore'})
+        bad=[{'timing':'estimated-verse','words':[]}]
+        good=[{'timing':'word','words':[{'word':'Exu','start':0.1,'end':0.9}]}]
+        validate=lambda rows:server.transcription_quality.align_existing_lyrics(['Exu'],1,rows)
+        with patch.object(server,'_qwen_one',return_value=(bad,'Exu')),patch.object(server,'_gemini_one',return_value=(good,'Exu')) as fallback:
+            rows,_,engine=server.transcribe_audio(self.root,audio(),1,validator=validate)
+        self.assertEqual(engine,'gemini-transcribe-1');fallback.assert_called_once()
+        server.save_transcription_keys(self.root,{'clear':True})
+
+    def test_same_alignment_detects_repeated_timestamps(self):
+        old=[{'text':'Exu chegou','start':1,'end':2,'words':[
+            {'word':'Exu','start':1,'end':1.4},{'word':'chegou','start':1.5,'end':2}]}]
+        import copy
+        new=copy.deepcopy(old)
+        self.assertTrue(server.transcription_quality.same_alignment(old,new))
+        new[0]['words'][0]['start']=1.3
+        self.assertFalse(server.transcription_quality.same_alignment(old,new))
+        new[0]['text']='Outra linha'
+        self.assertFalse(server.transcription_quality.same_alignment(old,new))
 
     def test_public_account_registration_and_login(self):
         code,_,body=self.call("/api/register","POST",data=json.dumps({"name":"Conta Teste","login":"conta.teste","password":"senha-de-teste-123"}).encode())

@@ -5,10 +5,11 @@ APP=/opt/ase-kwe-kesan-sync
 SERVICE=ase-kwe-kesan-sync
 cd "$BASE"
 sha256sum -c checksums
-python3 -m py_compile server.py
+python3 -m py_compile server.py transcription_quality.py
 test -f "$APP/server.py" && test -f "$APP/web/index.html" && test -f "$APP/web/app.js"
 BACK=$(mktemp -d /var/backups/ase-qwen-XXXXXX)
 cp -a "$APP/server.py" "$BACK/server.py"
+cp -a "$APP/transcription_quality.py" "$BACK/transcription_quality.py"
 cp -a "$APP/web/index.html" "$BACK/index.html"
 cp -a "$APP/web/app.js" "$BACK/app.js"
 cp -a "$APP/web/style.css" "$BACK/style.css"
@@ -18,6 +19,7 @@ rollback(){
   if (( rc != 0 && changed == 1 )); then
     echo 'Falha na validacao. Restaurando arquivos anteriores.'
     install -m 644 "$BACK/server.py" "$APP/server.py"
+    install -m 644 "$BACK/transcription_quality.py" "$APP/transcription_quality.py"
     install -m 644 "$BACK/index.html" "$APP/web/index.html"
     install -m 644 "$BACK/app.js" "$APP/web/app.js"
     install -m 644 "$BACK/style.css" "$APP/web/style.css"
@@ -28,6 +30,7 @@ rollback(){
 trap rollback EXIT
 changed=1
 install -m 644 server.py "$APP/server.py"
+install -m 644 transcription_quality.py "$APP/transcription_quality.py"
 install -m 644 index.html "$APP/web/index.html"
 install -m 644 app.js "$APP/web/app.js"
 install -m 644 style.css "$APP/web/style.css"

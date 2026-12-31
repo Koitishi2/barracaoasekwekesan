@@ -145,7 +145,7 @@ function createTimingEditor(songId,initialRows,duration,sharedAudio){
  const controls=document.createElement('div');controls.className='timing-controls';
  function button(label,fn){const b=text('button',label);b.type='button';b.onclick=fn;controls.append(b)}
  let times=[],index=0;
- function show(){const t=times[index];start.value=t?String(t.start):'';end.value=t?String(t.end):'';start.disabled=end.disabled=!t}
+ function show(){const t=times[index];select.value=String(index);start.value=t?String(t.start):'';end.value=t?String(t.end):'';start.disabled=end.disabled=!t}
  function store(){if(times[index]){times[index].start=start.value===''?NaN:Number(start.value);times[index].end=end.value===''?NaN:Number(end.value)}}
  function reset(rows){times=rows.map(r=>({start:Number(r.start),end:Number(r.end)}));index=0;select.replaceChildren();rows.forEach((r,i)=>{const o=document.createElement('option');o.value=String(i);o.textContent=(i+1)+' · '+String(r.text||'').slice(0,55);select.append(o)});select.disabled=!rows.length;show()}
  select.onchange=()=>{store();index=Number(select.value);show()};
@@ -154,6 +154,20 @@ function createTimingEditor(songId,initialRows,duration,sharedAudio){
  button('Marcar início',()=>{if(audio.getAttribute('src')&&times[index]){start.value=String(Math.round(audio.currentTime*100)/100);store()}});
  button('Marcar fim',()=>{if(audio.getAttribute('src')&&times[index]){end.value=String(Math.round(audio.currentTime*100)/100);store()}});
  const status=text('p','','muted');status.setAttribute('role','status');box.append(controls,status);
+ const guide=text('div','','timing-controls'),startGuide=text('button','Marcar versos ouvindo'),markGuide=text('button','Marcar início do próximo verso'),finishGuide=text('button','Marcar fim do último verso'),cancelGuide=text('button','Cancelar marcação');
+ let marks=null;
+ for(const b of [startGuide,markGuide,finishGuide,cancelGuide])b.type='button';
+ markGuide.hidden=finishGuide.hidden=cancelGuide.hidden=true;guide.append(startGuide,markGuide,finishGuide,cancelGuide);box.append(guide);
+ function guideState(){const active=!!marks;startGuide.hidden=active;cancelGuide.hidden=!active;markGuide.hidden=!active||marks.length>=times.length;finishGuide.hidden=!active||marks.length!==times.length}
+ startGuide.onclick=()=>{if(!times.length)return;marks=[];guideState();if(!audio.getAttribute('src'))audio.src='/api/songs/'+songId+'/audio?format=aac';
+  audio.currentTime=0;audio.play().catch(()=>{marks=null;guideState();status.textContent='Não foi possível reproduzir o áudio.'});status.textContent='Ouça e marque o início de cada verso.'};
+ markGuide.onclick=()=>{if(!marks||!times.length)return;const t=Math.round(audio.currentTime*100)/100;
+  if(marks.length&&t<=marks[marks.length-1]){status.textContent='Avance o áudio antes da próxima marcação.';return}
+  marks.push(t);guideState();status.textContent=marks.length===times.length?'Agora marque o fim do último verso.':'Verso '+(marks.length+1)+' de '+times.length+' · aguardando início.'};
+ finishGuide.onclick=()=>{if(!marks||marks.length!==times.length)return;const t=Math.round(audio.currentTime*100)/100;
+  if(t<=marks[marks.length-1]||t>duration+.05){status.textContent='Marque um fim válido após o último início.';return}
+  times=marks.map((start,i)=>({start,end:i+1<marks.length?marks[i+1]:Math.min(t,duration)}));marks=null;audio.pause();index=0;show();guideState();status.textContent='Tempos marcados no rascunho. Confira a prévia e salve para publicar.'};
+ cancelGuide.onclick=()=>{marks=null;guideState();status.textContent='Marcação cancelada.'};
  box.addEventListener('toggle',()=>{if(!box.open&&!sharedAudio)audio.pause()});
  reset(initialRows);
  return {box,reset,values:()=>{store();return times},stop:()=>{audio.pause();if(!sharedAudio){audio.removeAttribute('src');audio.load()}}};
@@ -250,15 +264,16 @@ async function loadReviewQueue(){
    const card=text('article','','suggestion-card');card.append(text('h3',r.title),text('p','Enviado por '+(r.uploader||'Não identificado'),'muted'),text('p','Recebido em '+new Date(r.created*1000).toLocaleString('pt-BR'),'muted'));
    const player=createReviewPlayer(r.id);card.reviewPlayer=player;card.append(player.box);
    const edit=text('button','Revisar texto e tempos');edit.type='button';edit.onclick=()=>editSong(r,card);
+   const syncStatus=text('p','','muted');syncStatus.setAttribute('role','status');
    const sync=text('button','Sincronizar letra com áudio');sync.type='button';sync.onclick=async()=>{
     if(card.querySelector('.song-edit')){error(Error('Salve ou cancele a edição antes de sincronizar.'));return}
-    sync.disabled=true;sync.textContent='Sincronizando…';try{
+    sync.disabled=true;sync.textContent='Sincronizando…';syncStatus.textContent='Analisando correspondência dos versos…';try{
      const response=await api('/api/songs/'+r.id+'/sync-lyrics',{method:'POST',headers:{'If-Match':String(r.revision)}});
-     const preview=await response.json();await editSong(r,card,preview);
-    }catch(e){error(e)}finally{sync.disabled=false;sync.textContent='Sincronizar letra com áudio'}
+     const preview=await response.json();await editSong(r,card,preview);syncStatus.textContent='Prévia pronta. Confira no player antes de salvar.';
+    }catch(e){syncStatus.textContent=e.message}finally{sync.disabled=false;sync.textContent='Sincronizar letra com áudio'}
    };
    const approve=text('button','Confirmar revisão');approve.type='button';approve.onclick=async()=>{if(card.querySelector('.song-edit')){error(Error('Salve ou cancele a edição antes de confirmar.'));return}if(!confirm('Confirmar que o texto e os tempos foram conferidos com o áudio?'))return;try{await api('/api/admin/reviews/'+r.id,{method:'PATCH',headers:{'If-Match':String(r.revision)}});await loadReviewQueue()}catch(e){error(e);await loadReviewQueue()}};
-   card.append(edit,sync,approve);box.append(card);
+   card.append(edit,sync,approve,syncStatus);box.append(card);
   }
  }catch(e){if($('reviewStatus'))$('reviewStatus').textContent=e.message}
 }

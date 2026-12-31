@@ -71,3 +71,56 @@ def timing_mode(rows):
     if not rows or any(not r.get("words") for r in rows):
         return "estimated-verse"
     return "word" if all(r.get("timing") == "word" for r in rows) else "word-aligned-estimate"
+
+
+def align_existing_lyrics(lines, duration, source_rows):
+    """Reject uncertain repeats instead of stretching the published lyrics over missing audio."""
+    if not lines or not math.isfinite(duration) or duration <= 0:
+        raise ValueError("Duração ou letra inválida.")
+    if not source_rows or any(r.get("timing") != "word" for r in source_rows):
+        raise ValueError("A IA não forneceu tempos de palavras confiáveis. Revise o texto e tente novamente.")
+    timed = [w for row in source_rows for w in row.get("words", [])]
+    target = [token(w) for line in lines for w in line.split()]
+    source = [token(w.get("word", "")) for w in timed]
+    if not target or not source:
+        raise ValueError("Não há palavras temporizadas para comparar.")
+    matched = set()
+    for block in difflib.SequenceMatcher(None, target, source, autojunk=False).get_matching_blocks():
+        matched.update(block.a + i for i in range(block.size) if target[block.a+i])
+    cursor = 0
+    weak = []
+    for i, line in enumerate(lines, 1):
+        count = len(line.split())
+        hits = sum(p in matched for p in range(cursor, cursor+count))
+        if not count or hits / count < .9 or cursor not in matched or cursor+count-1 not in matched:
+            weak.append(str(i))
+        cursor += count
+    if weak:
+        raise ValueError("Versos com correspondência incerta: " + ", ".join(weak[:12]) +
+                         ". Revise repetições e palavras antes de sincronizar.")
+    rows = align_transcript(lines, duration, timed)
+    if not rows or any(not r.get("words") for r in rows):
+        raise ValueError("Não foi possível obter tempos confiáveis para todos os versos.")
+    return rows
+
+
+def same_alignment(current, candidate, tolerance=.15):
+    """A repeated ASR result cannot fix a user-reported timing problem."""
+    if len(current) != len(candidate) or not current:
+        return False
+    offsets = []
+    for old, new in zip(current, candidate):
+        if token(old.get("text", "")) != token(new.get("text", "")):
+            return False
+        try:
+            offsets.extend(abs(float(old[k])-float(new[k])) for k in ("start", "end"))
+            a, b = old.get("words", []), new.get("words", [])
+            if len(a) != len(b):
+                return False
+            for x, y in zip(a, b):
+                if token(x.get("word", "")) != token(y.get("word", "")):
+                    return False
+                offsets.extend(abs(float(x[k])-float(y[k])) for k in ("start", "end"))
+        except (KeyError, TypeError, ValueError):
+            return False
+    return bool(offsets) and max(offsets) <= tolerance

@@ -295,13 +295,21 @@ def _gemini_one(key,audio,duration):
         _gemini_delete_file(key,name)
 
 
-def transcribe_audio(root,audio,duration):
+def transcribe_audio(root,audio,duration,validator=None):
     if len(audio)>100*1024*1024:raise RuntimeError("O áudio excede o limite de 100 MiB.")
     keys=transcription_keys(root)
-    errors=[]
+    errors=[];quality_error=None
+    def check(rows):
+        if validator:
+            try:validator(rows)
+            except ValueError as e:
+                nonlocal quality_error
+                quality_error=str(e)
+                raise
     if keys['qwen_key'] and keys['qwen_workspace']:
         try:
             rows,transcript=_qwen_one(keys['qwen_key'],keys['qwen_workspace'],keys['qwen_region'],audio,duration)
+            check(rows)
             return rows,transcript,'qwen-audio-3.1-asr-flash'
         except HTTPError as e: errors.append(('qwen',e.code))
         except (URLError,TimeoutError): errors.append(('qwen','network'))
@@ -311,10 +319,12 @@ def transcribe_audio(root,audio,duration):
     for key in candidates:
         try:
             rows,transcript=_gemini_one(key,audio,duration)
+            check(rows)
             return rows,transcript,"gemini-transcribe-1"
         except HTTPError as e:errors.append(('gemini',e.code))
         except (URLError,TimeoutError):errors.append(('gemini',"network"))
         except (ValueError,RuntimeError):errors.append(('gemini',"response"))
+    if quality_error:raise ValueError(quality_error)
     if ('gemini',429) in errors or (not candidates and ('qwen',429) in errors):raise RuntimeError("O serviço de transcrição atingiu o limite de uso. Confira a configuração e tente novamente.")
     if any(code in (401,403) for _,code in errors):raise RuntimeError("Uma chave de transcrição foi recusada. Confira a configuração no painel.")
     raise RuntimeError("Transcrição indisponível ou sem resultado válido. O áudio foi preservado; tente novamente.")
@@ -749,13 +759,18 @@ class Handler(BaseHTTPRequestHandler):
                     if not lines:return self.reply(400,{'error':'Cadastre a letra antes de sincronizar.'})
                     audio_path=self.server.root/'audio'/(row['sha256']+'.wav')
                     if not audio_path.is_file():return self.reply(404,{'error':'Áudio original não encontrado.'})
-                    duration=float(meta.get('duration',0));generated,_,engine=transcribe_audio(self.server.root,audio_path.read_bytes(),duration)
-                    words=[w for verse in generated for w in verse.get('words',[])]
-                    aligned=transcription_quality.align_transcript(lines,duration,words)
-                    if not aligned or any(not r.get('words') for r in aligned):
-                        return self.reply(422,{'error':'O áudio reconhecido diverge da letra. Revise o texto antes de sincronizar.'})
+                    duration=float(meta.get('duration',0))
+                    def validate(rows):
+                        aligned=transcription_quality.align_existing_lyrics(lines,duration,rows)
+                        if transcription_quality.same_alignment(meta.get('rows',[]),aligned):
+                            raise ValueError('A IA repetiu os tempos publicados. Use Revisar texto e tempos → Marcar versos ouvindo para corrigir manualmente.')
+                        return aligned
+                    generated,_,engine=transcribe_audio(self.server.root,audio_path.read_bytes(),duration,validator=validate)
+                    try:aligned=validate(generated)
+                    except ValueError as e:return self.reply(422,{'error':str(e)})
                     return self.reply(200,{'rows':aligned,'engine':engine,'timing':transcription_quality.timing_mode(aligned)})
-                except (ValueError,RuntimeError) as e:return self.reply(503,{'error':str(e)})
+                except ValueError as e:return self.reply(422,{'error':str(e)})
+                except RuntimeError as e:return self.reply(503,{'error':str(e)})
                 finally:TRANSCRIPTIONS.release()
             song_transcribe=re.fullmatch(r"/api/songs/([a-f0-9]{32})/transcribe",path)
             if song_transcribe:

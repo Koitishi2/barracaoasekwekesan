@@ -7,7 +7,7 @@
   const suggestions=document.getElementById('suggestions').closest('section');
   const keys=document.querySelector('.admin-settings');
   const catalog=document.getElementById('songs').closest('section');
-  const entries=[['Cartelas',contrib],['Acervo',catalog],['Revisões',suggestions],['Transcrição',keys]];
+  const entries=[['Cartelas',contrib],['Acervo',catalog],['Revisões',document.getElementById('reviewSection')],['Sugestões',suggestions],['Transcrição',keys]];
   const nav=document.createElement('nav');nav.className='admin-tabs';nav.setAttribute('aria-label','Áreas do painel');
   const panels=[];
   function show(i){
@@ -145,23 +145,24 @@ async function editSong(song,card){
   const noteLabel=document.createElement('label');noteLabel.textContent='Texto complementar';const notes=document.createElement('textarea');notes.value=meta.notes||'';notes.maxLength=30000;notes.rows=5;noteLabel.append(notes);form.append(noteLabel);
   const save=text('button','Salvar alterações'),cancel=text('button','Cancelar'),transcribe=text('button','Transcrever áudio com a IA principal');save.type='submit';cancel.type='button';cancel.onclick=()=>{timingEditor.stop();form.remove()};transcribe.type='button';transcribe.onclick=async()=>{transcribe.disabled=true;transcribe.textContent='Transcrevendo para revisão…';try{const response=await api('/api/songs/'+song.id+'/transcribe',{method:'POST',headers:{'If-Match':String(meta.revision)}});const preview=await response.json();if(!Array.isArray(preview.rows)||!preview.rows.length)throw Error('A transcrição veio vazia.');oldRows=preview.rows;timingEditor.reset(oldRows);lyrics.value=oldRows.map(r=>r.text).join('\n');lyrics.disabled=false;lyricsHelp.textContent='Prévia automática. Confira o áudio e os versos antes de salvar.';transcribe.textContent='Gerar outra prévia'}catch(err){error(err);transcribe.textContent='Transcrever áudio com a IA principal'}finally{transcribe.disabled=false}};form.append(save,transcribe,cancel);
   form.onsubmit=async e=>{e.preventDefault();clear();try{const lines=lyrics.value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
-   const rows=KaraokeTiming.apply(oldRows,lines,timingEditor.values(),Number(meta.duration));await api('/api/songs/'+song.id,{method:'PATCH',headers:{'Content-Type':'application/json','If-Match':String(meta.revision)},body:JSON.stringify({...meta,title:title.value.trim(),singer:singer.value.trim(),category:category.value,rows,notes:notes.value})});timingEditor.stop();await refresh()}catch(err){error(err)}};
+   const rows=KaraokeTiming.apply(oldRows,lines,timingEditor.values(),Number(meta.duration));await api('/api/songs/'+song.id,{method:'PATCH',headers:{'Content-Type':'application/json','If-Match':String(meta.revision)},body:JSON.stringify({...meta,title:title.value.trim(),singer:singer.value.trim(),category:category.value,rows,notes:notes.value})});timingEditor.stop();form.remove();await refresh();await loadReviewQueue()}catch(err){error(err)}};
   card.append(form);
  }catch(e){error(e)}
 }
-async function loadSuggestions(){const box=$('suggestions');if(!box)return;try{const {suggestions}=await (await api('/api/admin/suggestions')).json();box.replaceChildren();if(!suggestions.length){box.append(text('p','Nenhuma sugestão pendente.','muted'));return}for(const s of suggestions){const card=text('article','','suggestion-card');card.append(text('b',s.title||'Canto'),text('p',s.body));const button=text('button','Marcar como revisada');button.type='button';button.onclick=async()=>{button.disabled=true;try{await api('/api/admin/suggestions/'+s.id,{method:'PATCH'});await loadSuggestions()}catch(e){error(e);button.disabled=false}};card.append(button);box.append(card)}}catch(e){box.replaceChildren(text('p',e.message,'muted'))}}function showKeyStatus(s){$('keyStatus').textContent=s.provider+' · Qwen '+(s.qwen.configured?'configurado ('+s.qwen.hint+')':'não configurado')+' · Gemini 1 '+(s.primary.configured?'configurada':'não configurada')+' · Gemini 2 '+(s.fallback.configured?'configurada':'não configurada')+' · DeepSeek '+(s.deepseekFallback.configured?'configurado':'não configurado')+' · Workspace '+(s.qwenWorkspace||'não informado')+' · '+s.qwenRegion}
-async function loadGeminiKeys(){try{const s=await (await api('/api/admin/transcription-keys')).json();showKeyStatus(s);$('qwenWorkspace').value=s.qwenWorkspace||'';$('qwenRegion').value=s.qwenRegion||'singapore'}catch(e){$('keyStatus').textContent=e.message}}
-async function saveGeminiKeys(data){try{$('keyStatus').textContent='Salvando no servidor…';const response=await api('/api/admin/transcription-keys',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const s=await response.json();if(!response.ok)throw Error(s.error||'Não foi possível salvar.');showKeyStatus(s);$('qwenKey').value='';$('geminiPrimary').value='';$('geminiFallback').value='';$('deepseekFallback').value=''}catch(e){$('keyStatus').textContent=e.message}}async function enterAccount(path,data){clear();try{
+async function loadSuggestions(){const box=$('suggestions');if(!box)return;try{const {suggestions}=await (await api('/api/admin/suggestions')).json();box.replaceChildren();if(!suggestions.length){box.append(text('p','Nenhuma sugestão pendente.','muted'));return}for(const s of suggestions){const card=text('article','','suggestion-card');card.append(text('b',s.title||'Canto'),text('p',s.body));const button=text('button','Marcar como revisada');button.type='button';button.onclick=async()=>{button.disabled=true;try{await api('/api/admin/suggestions/'+s.id,{method:'PATCH'});await loadSuggestions()}catch(e){error(e);button.disabled=false}};card.append(button);box.append(card)}}catch(e){box.replaceChildren(text('p',e.message,'muted'))}}function showKeyStatus(s){$('keyStatus').textContent='Gemini · '+(s.primary.configured?s.primary.hint:'chave principal não configurada')+' · reserva '+(s.fallback.configured?s.fallback.hint:'não configurada')}
+async function loadGeminiKeys(){try{showKeyStatus(await (await api('/api/admin/transcription-keys')).json())}catch(e){$('keyStatus').textContent=e.message}}
+async function saveGeminiKeys(data){try{const r=await api('/api/admin/transcription-keys',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});showKeyStatus(await r.json());$('geminiPrimary').value='';$('geminiFallback').value=''}catch(e){$('keyStatus').textContent=e.message}}
+async function enterAccount(path,data){clear();try{
  const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),cache:'no-store'});
  const result=await response.json();if(!response.ok)throw Error(result.error||'Não foi possível entrar.');token=result.token;
  me=await (await api('/api/me')).json();$('login').hidden=true;$('workspace').hidden=false;
  window.renderContributions($('contributionSite'),async(path,body)=>(await api(path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).json());
- $('hello').textContent='Olá, '+me.name;$('admin').hidden=me.role!=='admin';await refresh();if(me.role==='admin'){window.openAdminTabs();loadGeminiKeys();loadSuggestions();}
+ $('hello').textContent='Olá, '+me.name;$('admin').hidden=me.role!=='admin';await refresh();if(me.role==='admin'){window.openAdminTabs();loadGeminiKeys();loadSuggestions();loadReviewQueue();}
  }catch(e){token='';error(e)}}
 $('loginForm').onsubmit=e=>{e.preventDefault();enterAccount('/api/login',{login:$('loginName').value,password:$('loginPassword').value})};
 $('registerForm').onsubmit=e=>{e.preventDefault();enterAccount('/api/register',{name:$('registerName').value,login:$('registerLogin').value,password:$('registerPassword').value})};
 $('logout').onclick=()=>{window.closeAdminTabs();token='';me=null;$('contributionSite').replaceChildren();release();$('workspace').hidden=true;$('login').hidden=false;$('songs').replaceChildren();clear()};
-$('keyForm').onsubmit=e=>{e.preventDefault();saveGeminiKeys({qwenKey:$('qwenKey').value.trim(),qwenWorkspace:$('qwenWorkspace').value.trim(),qwenRegion:$('qwenRegion').value,primaryKey:$('geminiPrimary').value.trim(),fallbackKey:$('geminiFallback').value.trim(),deepseekKey:$('deepseekFallback').value.trim()})};
+$('keyForm').onsubmit=e=>{e.preventDefault();saveGeminiKeys({primaryKey:$('geminiPrimary').value.trim(),fallbackKey:$('geminiFallback').value.trim()})};
 $('clearGemini').onclick=()=>{if(confirm('Remover todas as chaves de transcrição do servidor?'))saveGeminiKeys({clear:true})};
 
 loadAppDownload();
@@ -178,3 +179,26 @@ $('uploadForm').onsubmit=async e=>{e.preventDefault();clear();const file=$('file
  $('uploadForm').reset();await refresh();
  }catch(e){error(e)}};
 
+
+let reviewCount=-1;
+async function loadReviewQueue(){
+ if(!me||me.role!=='admin')return;
+ try{
+  const {reviews}=await (await api('/api/admin/reviews')).json();
+  const tab=[...document.querySelectorAll('.admin-tabs button')].find(b=>b.textContent.startsWith('Revisões'));
+  if(tab)tab.textContent='Revisões ('+reviews.length+')';
+  if(reviewCount>=0&&reviews.length>reviewCount){const n=text('p','Nova revisão recebida. Abra a aba Revisões.','review-notice');n.setAttribute('role','status');$('status').after(n);setTimeout(()=>n.remove(),10000)}
+  reviewCount=reviews.length;
+  const box=$('reviewQueue');if(box.querySelector('.song-edit'))return;
+  box.replaceChildren();$('reviewStatus').textContent=reviews.length+' revisão(ões) pendente(s).';
+  for(const r of reviews){
+   const card=text('article','','suggestion-card');card.append(text('h3',r.title),text('p','Recebido em '+new Date(r.created*1000).toLocaleString('pt-BR'),'muted'));
+   const audio=document.createElement('audio');audio.controls=true;audio.preload='none';audio.src='/api/songs/'+r.id+'/audio?format=aac';card.append(audio);
+   const edit=text('button','Revisar texto e tempos');edit.type='button';edit.onclick=()=>editSong(r,card);
+   const approve=text('button','Confirmar revisão');approve.type='button';approve.onclick=async()=>{if(card.querySelector('.song-edit')){error(Error('Salve ou cancele a edição antes de confirmar.'));return}if(!confirm('Confirmar que o texto e os tempos foram conferidos com o áudio?'))return;try{await api('/api/admin/reviews/'+r.id,{method:'PATCH',headers:{'If-Match':String(r.revision)}});await loadReviewQueue()}catch(e){error(e);await loadReviewQueue()}};
+   card.append(edit,approve);box.append(card);
+  }
+ }catch(e){if($('reviewStatus'))$('reviewStatus').textContent=e.message}
+}
+$('refreshReviews').onclick=loadReviewQueue;
+setInterval(loadReviewQueue,30000);

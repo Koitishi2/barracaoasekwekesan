@@ -112,9 +112,9 @@ class SyncTests(unittest.TestCase):
         admin=json.loads(body)["token"]
         data={"qwenKey":"fake-qwen-key-123456789012345","qwenWorkspace":"workspace-12345","qwenRegion":"singapore","primaryKey":"fake-google-key-123456789012345","fallbackKey":"fake-google-key-987654321098765","deepseekKey":"fake-deepseek-key-123456789012"}
         code,_,body=self.call("/api/admin/transcription-keys","POST",admin,json.dumps(data).encode())
-        self.assertEqual(code,200);self.assertNotIn("fake-google-key",body.decode());self.assertNotIn("fake-qwen-key",body.decode());self.assertNotIn("fake-deepseek-key",body.decode());self.assertIn("Qwen",body.decode());self.assertIn("DeepSeek",body.decode())
+        self.assertEqual(code,200);self.assertNotIn("fake-google-key",body.decode());self.assertNotIn("fake-qwen-key",body.decode());self.assertNotIn("fake-deepseek-key",body.decode());self.assertIn("Gemini",body.decode());self.assertNotIn("qwen",body.decode().lower())
         code,_,body=self.call("/api/admin/transcription-keys",token=admin)
-        self.assertEqual(code,200);self.assertNotIn("fake-google-key",body.decode());self.assertNotIn("fake-qwen-key",body.decode());self.assertNotIn("fake-deepseek-key",body.decode());self.assertIn("••••2345",body.decode());self.assertIn("••••8765",body.decode());self.assertIn("••••9012",body.decode())
+        self.assertEqual(code,200);self.assertNotIn("fake-google-key",body.decode());self.assertNotIn("fake-qwen-key",body.decode());self.assertNotIn("fake-deepseek-key",body.decode());self.assertIn("••••2345",body.decode());self.assertIn("••••8765",body.decode())
         self.assertEqual(self.call("/api/admin/transcription-keys","POST",admin,b'{"clear":true}')[0],200)
 
     def test_public_transcription_requires_config_and_valid_wav(self):
@@ -165,49 +165,27 @@ class SyncTests(unittest.TestCase):
             actual=server.transcribe_audio(self.root,audio(),1.0)
         self.assertEqual(attempt.call_count,2);self.assertEqual(attempt.call_args.args[0],"fake-fallback-google-key-123456789")
         self.assertEqual(actual,(*fallback_result,"gemini-transcribe-1"))
-        server.save_transcription_keys(self.root,{"primaryKey":"fake-primary-google-key-123456789","fallbackKey":"","deepseekKey":"fake-deepseek-key-123456789012"})
-        with patch.object(server,"_gemini_one",side_effect=RuntimeError("Gemini failed")),patch.object(server,"_deepseek_one",return_value="Exu chegou") as fallback:
-            actual=server.transcribe_audio(self.root,audio(),1.0)
-        self.assertEqual(fallback.call_count,1);self.assertEqual(fallback.call_args.args[0],"fake-deepseek-key-123456789012")
-        self.assertEqual(actual[1:],("Exu chegou","deepseek-asr"));self.assertEqual(actual[0][0]["timing"],"estimated-verse")
+        server.save_transcription_keys(self.root,{"clear":True})
+    def test_only_gemini_is_used(self):
+        server.save_transcription_keys(self.root,{"primaryKey":"fake-primary-google-key-123456789","qwenKey":"fake-qwen-key-123456789012345","deepseekKey":"fake-deepseek-key-123456789012"})
+        with patch.object(server,"_gemini_one",side_effect=RuntimeError("unavailable")) as gemini:
+            with self.assertRaisesRegex(RuntimeError,"Gemini indisponível"):
+                server.transcribe_audio(self.root,audio(),1.0)
+            gemini.assert_called_once()
         server.save_transcription_keys(self.root,{"clear":True})
 
-    def test_qwen_request_word_timing_and_primary_order(self):
-        key="fake-qwen-key-123456789012345";workspace="workspace-12345"
-        class Reply:
-            def __enter__(self):return self
-            def __exit__(self,*args):pass
-            def read(self):return json.dumps({"output":{"text":"Exu chegou","sentences":[{"words":[{"text":"Exu","begin_time":100,"end_time":400},{"text":"chegou","begin_time":500,"end_time":900}]}]}}).encode()
-        with patch.object(server,"urlopen",return_value=Reply()) as request:
-            rows,transcript=server._qwen_one(key,workspace,"singapore",audio(),1.0)
-        req=request.call_args.args[0]
-        payload=json.loads(req.data)
-        self.assertEqual(req.full_url,"https://workspace-12345.ap-southeast-1.maas.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation")
-        self.assertEqual(req.get_header("Authorization"),"Bearer "+key)
-        self.assertEqual(payload["model"],"qwen-audio-3.1-asr-flash")
-        self.assertEqual(payload["parameters"]["language_hints"],["pt"])
-        self.assertEqual((transcript,rows[0]["timing"],rows[0]["words"][0]["word"]),("Exu chegou","word","Exu"))
-        server.save_transcription_keys(self.root,{"qwenKey":key,"qwenWorkspace":workspace,"qwenRegion":"singapore","primaryKey":"fake-google-key-123456789012345"})
-        with patch.object(server,"_qwen_one",return_value=(rows,transcript)) as qwen,patch.object(server,"_gemini_one") as gemini:
-            self.assertEqual(server.transcribe_audio(self.root,audio(),1.0),(rows,transcript,"qwen-audio-3.1-asr-flash"))
-            qwen.assert_called_once();gemini.assert_not_called()
-        server.save_transcription_keys(self.root,{"clear":True})
-    def test_deepseek_asr_uses_multipart_and_enforces_limits(self):
-        class Reply:
-            def __enter__(self):return self
-            def __exit__(self,*args):pass
-            def read(self):return b'{"text":"Exu chegou","duration_ms":1000}'
-        with patch.object(server,"urlopen",return_value=Reply()) as request:
-            self.assertEqual(server._deepseek_one("fake-deepseek-key-123456789012",audio(),1.0),"Exu chegou")
-        req=request.call_args.args[0]
-        self.assertEqual(req.full_url,"https://api.deepseek.com/v1/tools/asr")
-        self.assertIn("multipart/form-data",req.get_header("Content-type"))
-        self.assertEqual(req.get_header("Authorization"),"Bearer fake-deepseek-key-123456789012")
-        self.assertIn(b'name="file"; filename="canto.wav"',req.data)
-        with self.assertRaisesRegex(RuntimeError,"120 segundos"):
-            server._deepseek_one("fake-deepseek-key-123456789012",audio(),121.0)
-        with self.assertRaisesRegex(RuntimeError,"8 MiB"):
-            server._deepseek_one("fake-deepseek-key-123456789012",b"x"*(8*1024*1024+1),1.0)
+    def test_review_queue_admin_and_revision(self):
+        sid="d"*32;meta={"title":"Revisão de teste","singer":"Voz","category":"Exu","duration":1,"rows":[{"start":0,"end":1,"text":"Exu","words":[]}]}
+        with server.connect(self.root) as db:
+            db.execute("INSERT INTO songs(id,metadata,sha256,revision,updated,owner) VALUES(?,?,?,?,?,?)",(sid,json.dumps(meta),"f"*64,1,1,"admin"))
+            db.execute("INSERT INTO song_reviews(song_id,status,created) VALUES(?,'pending',?)",(sid,1))
+        self.assertEqual(self.call("/api/admin/reviews")[0],401)
+        self.assertEqual(self.call("/api/admin/reviews",token=self.member("Revisor")["token"])[0],403)
+        code,_,body=self.call("/api/admin/reviews",token=self.admin)
+        self.assertEqual(code,200);self.assertIn(sid,[r["id"] for r in json.loads(body)["reviews"]])
+        self.assertEqual(self.call("/api/admin/reviews/"+sid,"PATCH",self.admin,headers={"If-Match":"0"})[0],409)
+        self.assertEqual(self.call("/api/admin/reviews/"+sid,"PATCH",self.admin,headers={"If-Match":"1"})[0],200)
+        self.assertNotIn(sid,[r["id"] for r in json.loads(self.call("/api/admin/reviews",token=self.admin)[2])["reviews"]])
 
     def test_public_account_registration_and_login(self):
         code,_,body=self.call("/api/register","POST",data=json.dumps({"name":"Conta Teste","login":"conta.teste","password":"senha-de-teste-123"}).encode())

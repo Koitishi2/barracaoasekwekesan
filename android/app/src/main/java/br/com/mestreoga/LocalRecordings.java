@@ -12,8 +12,6 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import org.json.JSONArray;
 import org.json.JSONObject;
-import org.vosk.Model;
-import org.vosk.Recognizer;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.net.HttpURLConnection;
@@ -21,8 +19,6 @@ import java.net.URL;
 import java.util.*;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
 
 public class LocalRecordings {
     private static final int RATE=16000, MAX_SECONDS=600;
@@ -37,7 +33,6 @@ public class LocalRecordings {
     private volatile boolean levelRequested=false;
     private volatile AudioRecord levelMicrophone;
     private volatile boolean closed=false;
-    private Model model;
     private final Set<String> processing=new HashSet<>();
     private final Set<String> deleting=new HashSet<>();
 
@@ -45,8 +40,6 @@ public class LocalRecordings {
         this.activity=activity;
         directory=new File(activity.getFilesDir(),"recordings");
         directory.mkdirs();
-        System.setProperty("jna.library.path",activity.getApplicationInfo().nativeLibraryDir);
-        System.setProperty("jna.nosys","true");
         File[] files=directory.listFiles();
         if(files!=null)for(File f:files) {
             if(f.getName().endsWith(".part"))f.delete();
@@ -273,34 +266,6 @@ public class LocalRecordings {
         try{return valid(id)?read(file(id,".json")).toString():"{}";}catch(Exception e){return "{}";}
     }
     private boolean locked(String id){try{JSONObject o=read(file(id,".json"));return o.optBoolean("published")&&"synced".equals(o.optString("syncState"));}catch(Exception e){return true;}}
-    private synchronized File modelDirectory() throws Exception {
-        File dest=new File(activity.getFilesDir(),"vosk-pt-v1");
-        File marker=new File(dest,".ready");
-        if(marker.isFile())return dest;
-        File tmp=new File(activity.getFilesDir(),"vosk-pt-tmp");
-        remove(tmp);tmp.mkdirs();
-        try(ZipInputStream zip=new ZipInputStream(activity.getAssets().open("vosk-pt.zip"))) {
-            ZipEntry e;
-            while((e=zip.getNextEntry())!=null) {
-                String name=e.getName();
-                int slash=name.indexOf('/');
-                if(slash<0||slash==name.length()-1)continue;
-                File target=new File(tmp,name.substring(slash+1));
-                if(!target.getCanonicalPath().startsWith(tmp.getCanonicalPath()+File.separator))throw new IOException("Modelo inválido.");
-                if(e.isDirectory()){target.mkdirs();continue;}
-                target.getParentFile().mkdirs();
-                try(FileOutputStream out=new FileOutputStream(target)){copy(zip,out);}
-            }
-        }
-        new File(tmp,".ready").createNewFile();
-        remove(dest);
-        if(!tmp.renameTo(dest))throw new IOException("Falha ao preparar o modelo.");
-        return dest;
-    }
-    private static void remove(File f) {
-        if(f.isDirectory()){File[] children=f.listFiles();if(children!=null)for(File c:children)remove(c);}
-        f.delete();
-    }
     @JavascriptInterface public synchronized void transcribe(final String id) {
         if(!valid(id)||locked(id)||closed||processing.contains(id)||deleting.contains(id)||!file(id,".wav").isFile())return;
         processing.add(id);
@@ -309,37 +274,15 @@ public class LocalRecordings {
         event("transcribing","Enviando áudio ao servidor para transcrição aprimorada.");
         jobs.execute(new Runnable(){public void run(){
             try {
-                try {
-                    JSONObject cloud=transcribeOnServer(file(id,".wav"));JSONArray cloudRows=cloud.optJSONArray("rows");
-                    if(cloudRows!=null&&cloudRows.length()>0){
-                        synchronized(LocalRecordings.this){JSONObject o=read(file(id,".json"));o.put("rawRows",new JSONArray(cloudRows.toString()));int fixes=DomainTerms.correct(cloudRows);o.put("domainCorrections",fixes);o.put("rows",cloudRows);o.put("text",rowText(cloudRows));o.put("transcriptionEngine",cloud.optString("engine","gemini-transcribe-1"));o.put("status","ready");o.put("error","");write(file(id,".json"),o);}
-                        event("ready","Transcrição aprimorada pelo Gemini no servidor. Revise os versos.");return;
-                    }
-                    throw new IOException("O servidor não retornou versos.");
-                } catch(Exception remoteError) {
-                    if(!BuildConfig.OFFLINE_VOSK)throw new IOException("Servidor indisponível. Tente novamente quando houver conexão.",remoteError);
-                    event("transcribing","Servidor indisponível. Usando transcrição offline neste aparelho.");
+                JSONObject cloud=transcribeOnServer(file(id,".wav"));JSONArray cloudRows=cloud.optJSONArray("rows");
+                if(cloudRows==null||cloudRows.length()==0)throw new IOException("O Gemini não retornou versos.");
+                synchronized(LocalRecordings.this){
+                    JSONObject o=read(file(id,".json"));o.put("rawRows",new JSONArray(cloudRows.toString()));
+                    o.put("domainCorrections",0);o.put("rows",cloudRows);
+                    o.put("text",rowText(cloudRows));o.put("transcriptionEngine","gemini-transcribe-1");
+                    o.put("status","ready");o.put("error","");o.put("reviewRequired",true);write(file(id,".json"),o);
                 }
-                if(model==null)model=new Model(modelDirectory().getAbsolutePath());
-                JSONArray words=new JSONArray();
-                try(Recognizer rec=new Recognizer(model,RATE);InputStream in=new FileInputStream(file(id,".wav"))) {
-                    rec.setWords(true);
-                    for(int i=0;i<44;i++)if(in.read()<0)throw new IOException("Áudio inválido.");
-                    byte[] buf=new byte[4096];int n;
-                    while((n=in.read(buf))!=-1)if(rec.acceptWaveForm(buf,n))appendWords(words,rec.getResult());
-                    appendWords(words,rec.getFinalResult());
-                }
-                JSONArray rows=group(words);
-                synchronized(LocalRecordings.this) {
-                    JSONObject o=read(file(id,".json"));o.put("rawRows",new JSONArray(rows.toString()));
-                    int corrections=DomainTerms.correct(rows);o.put("domainCorrections",corrections);
-                    o.put("rows",rows);o.put("text",rowText(rows));
-                    o.put("transcriptionEngine","vosk-local");
-                    o.put("status",rows.length()>0?"ready":"pending");
-                    o.put("error",rows.length()>0?"":"Nenhuma fala reconhecida. Edite os versos manualmente.");
-                    write(file(id,".json"),o);
-                }
-                event("ready","Transcrição concluída. Revise os versos.");
+                event("ready","Transcrição Gemini pronta. Revise o texto e os tempos.");
             }catch(Throwable e) {
                 synchronized(LocalRecordings.this) {
                     try{JSONObject o=read(file(id,".json"));o.put("status","pending");
@@ -352,35 +295,13 @@ public class LocalRecordings {
     }
     private JSONObject transcribeOnServer(File audio)throws Exception {
         HttpURLConnection c=(HttpURLConnection)new URL("https://cantos.umaamigaarquiteta.cloud/api/transcribe").openConnection();
-        c.setRequestMethod("POST");c.setConnectTimeout(20000);c.setReadTimeout(130000);c.setDoOutput(true);
+        c.setRequestMethod("POST");c.setConnectTimeout(20000);c.setReadTimeout(300000);c.setDoOutput(true);
         c.setRequestProperty("Content-Type","audio/wav");c.setFixedLengthStreamingMode(audio.length());
         try(FileInputStream in=new FileInputStream(audio);OutputStream out=c.getOutputStream()){byte[] b=new byte[65536];int n;while((n=in.read(b))!=-1)out.write(b,0,n);}
         int status=c.getResponseCode();InputStream stream=status>=400?c.getErrorStream():c.getInputStream();ByteArrayOutputStream result=new ByteArrayOutputStream();
         if(stream!=null)try(InputStream in=stream){copy(in,result);}String body=new String(result.toByteArray(),StandardCharsets.UTF_8);
         if(status!=200){try{throw new IOException(new JSONObject(body).optString("error","Transcrição do servidor indisponível."));}catch(org.json.JSONException ignored){throw new IOException("Transcrição do servidor indisponível (HTTP "+status+").");}}
         JSONObject response=new JSONObject(body);JSONArray rows=response.optJSONArray("rows");if(rows==null||rows.length()==0)throw new IOException("O servidor não retornou versos.");return response;
-    }
-    private static void appendWords(JSONArray all,String result)throws Exception {
-        JSONArray r=new JSONObject(result).optJSONArray("result");
-        if(r!=null)for(int i=0;i<r.length();i++)all.put(r.getJSONObject(i));
-    }
-    private static JSONArray group(JSONArray words)throws Exception {
-        JSONArray rows=new JSONArray();List<JSONObject> part=new ArrayList<>();
-        for(int i=0;i<words.length();i++) {
-            JSONObject w=words.getJSONObject(i);
-            if(!part.isEmpty()&&(w.getDouble("start")-part.get(part.size()-1).getDouble("end")>0.9||part.size()>=7)){
-                rows.put(row(part));part.clear();
-            }
-            part.add(w);
-        }
-        if(!part.isEmpty())rows.put(row(part));
-        return rows;
-    }
-    private static JSONObject row(List<JSONObject> part)throws Exception {
-        JSONObject r=new JSONObject();JSONArray words=new JSONArray();StringBuilder text=new StringBuilder();
-        for(JSONObject w:part){if(text.length()>0)text.append(' ');text.append(w.getString("word"));words.put(w);}
-        r.put("start",part.get(0).getDouble("start"));r.put("end",part.get(part.size()-1).getDouble("end"));
-        r.put("text",text.toString());r.put("words",words);return r;
     }
     private static String rowText(JSONArray rows)throws Exception {
         StringBuilder b=new StringBuilder();
@@ -526,11 +447,6 @@ public class LocalRecordings {
     }
     public void close() {
         closed=true;stop();stopLevelMonitor();jobs.shutdown();
-        // Model is kept alive until queued transcription work has finished.
-        if(!jobs.isTerminated())new Thread(new Runnable(){public void run(){
-            try{jobs.awaitTermination(30,java.util.concurrent.TimeUnit.MINUTES);}catch(InterruptedException ignored){}
-            if(model!=null){model.close();model=null;}
-        }},"close-model").start();
-        else if(model!=null){model.close();model=null;}
+
     }
 }

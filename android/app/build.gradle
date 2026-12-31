@@ -1,5 +1,4 @@
 plugins { id 'com.android.application' }
-def includeOfflineVosk = providers.gradleProperty('includeOfflineVosk').getOrElse('true').toBoolean()
 android {
     namespace 'br.com.mestreoga'
     compileSdk 35
@@ -7,13 +6,10 @@ android {
         applicationId 'br.com.mestreoga.coequecan'
         minSdk 26
         targetSdk 34
-        versionCode 87
-        versionName '0.0.87'
-        buildConfigField 'boolean', 'OFFLINE_VOSK', includeOfflineVosk.toString()
+        versionCode 88
+        versionName '0.0.88'
     }
     buildFeatures { buildConfig true }
-    sourceSets { main { if (includeOfflineVosk) assets.srcDirs += 'src/offlineModel/assets' } }
-    packaging { jniLibs { if (!includeOfflineVosk) excludes += ['**/libvosk.so', '**/libjnidispatch.so'] } }
     signingConfigs {
         testKey {
             if (System.getenv("ASE_KEYSTORE_PATH")) {
@@ -33,7 +29,3 @@ android {
         targetCompatibility JavaVersion.VERSION_1_8
     }
 }
-dependencies {
-    implementation files('libs/vosk-android-0.3.75.aar', 'libs/jna-5.19.1.aar')
-}
-

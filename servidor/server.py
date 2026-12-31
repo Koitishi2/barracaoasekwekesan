@@ -67,12 +67,15 @@ def initialize(root):
         CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY,
           user_id TEXT NOT NULL REFERENCES users(id), expires INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS service_settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS song_reviews(song_id TEXT PRIMARY KEY REFERENCES songs(id),
+          status TEXT NOT NULL DEFAULT 'pending', created INTEGER NOT NULL, reviewed INTEGER, reviewer TEXT);
         CREATE TABLE IF NOT EXISTS song_suggestions(id TEXT PRIMARY KEY, song_id TEXT NOT NULL, body TEXT NOT NULL, created REAL NOT NULL, status TEXT NOT NULL DEFAULT 'pending');
         """)
         columns={row[1] for row in db.execute("PRAGMA table_info(users)")}
         if "login" not in columns: db.execute("ALTER TABLE users ADD COLUMN login TEXT")
         if "password_salt" not in columns: db.execute("ALTER TABLE users ADD COLUMN password_salt TEXT")
         if "password_hash" not in columns: db.execute("ALTER TABLE users ADD COLUMN password_hash TEXT")
+        db.execute("INSERT OR IGNORE INTO song_reviews(song_id,status,created) SELECT id,'pending',updated FROM songs WHERE active=1")
         contributions.initialize(db)
         recovery.initialize(db)
         learning.initialize(db)
@@ -122,43 +125,26 @@ def validate_meta(data):
 
 def transcription_keys(root):
     with connect(root) as db:
-        rows={row['key']:row['value'] for row in db.execute("SELECT key,value FROM service_settings WHERE key IN ('qwen_key','qwen_workspace','qwen_region','gemini_primary','gemini_fallback','deepseek_fallback')")}
-    return {
-        "qwen_key": rows.get('qwen_key','') or os.environ.get('QWEN_API_KEY','').strip(),
-        "qwen_workspace": rows.get('qwen_workspace','') or os.environ.get('QWEN_WORKSPACE_ID','').strip(),
-        "qwen_region": rows.get('qwen_region','') or os.environ.get('QWEN_REGION','singapore').strip().lower(),
-        "gemini_primary": rows.get('gemini_primary','') or os.environ.get('GEMINI_API_KEY','').strip(),
-        "gemini_fallback": rows.get('gemini_fallback','') or os.environ.get('GEMINI_API_KEY_FALLBACK','').strip(),
-        "deepseek_fallback": rows.get('deepseek_fallback','') or os.environ.get('DEEPSEEK_API_KEY','').strip(),
-    }
+        rows={r["key"]:r["value"] for r in db.execute("SELECT key,value FROM service_settings WHERE key IN ('gemini_primary','gemini_fallback')")}
+    return {"gemini_primary":rows.get("gemini_primary","") or os.environ.get("GEMINI_API_KEY","").strip(),
+            "gemini_fallback":rows.get("gemini_fallback","") or os.environ.get("GEMINI_API_KEY_FALLBACK","").strip()}
 
 
-def save_transcription_keys(root, data):
-    if not isinstance(data,dict): raise ValueError("Configuração inválida.")
-    if data.get('clear') is True:
-        with connect(root) as db: db.execute("DELETE FROM service_settings WHERE key IN ('qwen_key','qwen_workspace','qwen_region','gemini_primary','gemini_fallback','deepseek_fallback')")
+def save_transcription_keys(root,data):
+    if not isinstance(data,dict):raise ValueError("Configuração inválida.")
+    if data.get("clear") is True:
+        with connect(root) as db:db.execute("DELETE FROM service_settings WHERE key IN ('gemini_primary','gemini_fallback','qwen_key','qwen_workspace','qwen_region','deepseek_fallback')")
         return
-    qwen_region=str(data.get('qwenRegion','singapore')).strip().lower()
-    if qwen_region not in ('singapore','beijing'): raise ValueError("Escolha uma região Qwen válida.")
-    qwen_workspace=data.get('qwenWorkspace','')
-    if not isinstance(qwen_workspace,str): raise ValueError("Confira o ID do espaço de trabalho Qwen.")
-    qwen_workspace=qwen_workspace.strip()
-    if qwen_workspace and not re.fullmatch(r"[a-zA-Z0-9-]{3,100}",qwen_workspace): raise ValueError("Confira o ID do espaço de trabalho Qwen.")
     values=[]
-    for field in ('qwenKey','primaryKey','fallbackKey','deepseekKey'):
-        value=data.get(field,'')
-        if not isinstance(value,str): raise ValueError("Confira as chaves de transcrição informadas.")
+    for field in ("primaryKey","fallbackKey"):
+        value=data.get(field,"")
+        if not isinstance(value,str):raise ValueError("Confira as chaves Gemini.")
         value=value.strip()
-        if value and (len(value)<20 or len(value)>512 or any(c.isspace() for c in value)):
-            raise ValueError("Confira a chave informada. Ela parece inválida.")
+        if value and (len(value)<20 or len(value)>512 or any(c.isspace() for c in value)):raise ValueError("Confira a chave Gemini.")
         values.append(value)
     with connect(root) as db:
-        for field,value in zip(('qwen_key','gemini_primary','gemini_fallback','deepseek_fallback'),values):
-            if value:
-                db.execute("INSERT INTO service_settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(field,value))
-        if qwen_workspace:
-            db.execute("INSERT INTO service_settings(key,value) VALUES('qwen_workspace',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(qwen_workspace,))
-        db.execute("INSERT INTO service_settings(key,value) VALUES('qwen_region',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(qwen_region,))
+        for field,value in zip(("gemini_primary","gemini_fallback"),values):
+            if value:db.execute("INSERT INTO service_settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(field,value))
 
 
 def key_status(value):
@@ -167,12 +153,7 @@ def key_status(value):
 
 def transcription_status(root):
     keys=transcription_keys(root)
-    return {"provider":"Qwen principal, Gemini e DeepSeek de reserva",
-        "model":"qwen-audio-3.1-asr-flash → gemini-transcribe-1 → DeepSeek ASR",
-        "timing":"por palavra quando disponível; por verso nas reservas sem timestamps",
-        "qwen":key_status(keys['qwen_key']),"qwenWorkspace":keys['qwen_workspace'],"qwenRegion":keys['qwen_region'],
-        "primary":key_status(keys['gemini_primary']),"fallback":key_status(keys['gemini_fallback']),
-        "deepseekFallback":key_status(keys['deepseek_fallback'])}
+    return {"provider":"Gemini","model":"gemini-transcribe-1","primary":key_status(keys["gemini_primary"]),"fallback":key_status(keys["gemini_fallback"])}
 
 
 def _gemini_json(request, timeout=100):
@@ -237,90 +218,22 @@ def _gemini_one(key,audio,duration):
         _gemini_delete_file(key,name)
 
 
-def _qwen_one(key,workspace,region,audio,duration):
-    if duration>300: raise RuntimeError("Qwen aceita gravações de até 5 minutos. O áudio seguirá para as reservas configuradas.")
-    if region not in ('singapore','beijing'): raise RuntimeError("Região Qwen inválida. Escolha Singapura ou Pequim no painel.")
-    encoded=base64.b64encode(audio).decode('ascii')
-    data_uri="data:audio/wav;base64,"+encoded
-    if len(data_uri)>10*1024*1024: raise RuntimeError("Qwen aceita até 10 MB de áudio codificado. O áudio seguirá para as reservas configuradas.")
-    host_region='ap-southeast-1' if region=='singapore' else 'cn-beijing'
-    endpoint=f"https://{workspace}.{host_region}.maas.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation"
-    payload={"model":"qwen-audio-3.1-asr-flash","input":{"messages":[
-        {"role":"user","content":[{"type":"input_text","text":"Transcreva literalmente em português brasileiro. Preserve repetições e palavras cantadas. Não complete trechos incertos. Vocabulário de referência: Exu, Tranca-Ruas, Maria Mulambo, Tata Caveira, Zé Pilintra, Pombagira, Ogã, atabaque, Jurema, Asé Kwe San."}]},
-        {"role":"user","content":[{"type":"input_audio","input_audio":{"data":data_uri}}]}
-    ]},"parameters":{"format":"wav","sample_rate":"16000","language_hints":["pt"]}}
-    req=Request(endpoint,data=json.dumps(payload,ensure_ascii=False).encode(),headers={
-        "Authorization":"Bearer "+key,"Content-Type":"application/json","X-DashScope-SSE":"disable"},method="POST")
-    with urlopen(req,timeout=180) as response: result=json.loads(response.read())
-    output=result.get('output',{}) or {}
-    transcript=str(output.get('text','')).strip()
-    sentences=output.get('sentences') or ([output['sentence']] if isinstance(output.get('sentence'),dict) else [])
-    if not transcript:
-        transcript=" ".join(str(sentence.get('text','')).strip() for sentence in sentences if sentence.get('text')).strip()
-    timed=[]
-    for sentence in sentences:
-        for word in sentence.get('words',[]) or []:
-            text=str(word.get('text','')).strip()
-            punctuation=str(word.get('punctuation',''))
-            try:
-                start=float(word.get('begin_time',0))/1000
-                end=float(word.get('end_time',0))/1000
-            except (ValueError,TypeError): continue
-            if text: timed.append({"word":text+punctuation,"start":max(0,start),"end":max(start,end)})
-    if not transcript: raise RuntimeError("Qwen não retornou texto de transcrição.")
-    return transcription_verses(transcript,duration,timed),transcript
-
-
 def transcribe_audio(root,audio,duration):
-    if len(audio)>100*1024*1024: raise RuntimeError("O áudio excede o limite de 100 MiB do serviço de transcrição.")
+    if len(audio)>100*1024*1024:raise RuntimeError("O áudio excede o limite de 100 MiB.")
     keys=transcription_keys(root)
-    if not any((keys['qwen_key'],keys['gemini_primary'],keys['gemini_fallback'],keys['deepseek_fallback'])):
-        raise RuntimeError("Configure uma chave Qwen, Gemini ou DeepSeek no painel administrativo.")
+    candidates=list(dict.fromkeys(k for k in (keys['gemini_primary'],keys['gemini_fallback']) if k))
+    if not candidates:raise RuntimeError("Configure uma chave Gemini no painel administrativo.")
     errors=[]
-    providers=[]
-    if keys['qwen_key']:
-        if not keys['qwen_workspace']:
-            errors.append('response')
-        else:
-            providers.append(("qwen-audio-3.1-asr-flash",lambda:_qwen_one(keys['qwen_key'],keys['qwen_workspace'],keys['qwen_region'],audio,duration)))
-    gemini_keys=[key for index,key in enumerate((keys['gemini_primary'],keys['gemini_fallback'])) if key and key not in (keys['gemini_primary'],keys['gemini_fallback'])[:index]]
-    for key in gemini_keys:
-        providers.append(("gemini-transcribe-1",lambda key=key:_gemini_one(key,audio,duration)))
-    if keys['deepseek_fallback']:
-        providers.append(("deepseek-asr",lambda:_deepseek_one(keys['deepseek_fallback'],audio,duration)))
-    for engine,attempt in providers:
+    for key in candidates:
         try:
-            if engine=="deepseek-asr":
-                transcript=attempt();rows=transcription_verses(transcript,duration)
-            else:
-                rows,transcript=attempt()
-            return rows,transcript,engine
-        except HTTPError as e:
-            errors.append(e.code)
-        except (URLError,TimeoutError):
-            errors.append('network')
-        except (ValueError,RuntimeError):
-            errors.append('response')
-    if 'network' in errors: raise RuntimeError("Os serviços de transcrição estão indisponíveis. Tente novamente.")
-    if 401 in errors or 403 in errors: raise RuntimeError("Uma chave de transcrição foi recusada ou está em outra região. Confira as chaves e a região no painel.")
-    if 429 in errors: raise RuntimeError("Os serviços de transcrição atingiram um limite de uso. Confira as contas e tente novamente.")
-    raise RuntimeError("Qwen, Gemini e DeepSeek não conseguiram transcrever o áudio. Confira as chaves, região, duração e formato no painel.")
-
-
-def _deepseek_one(key,audio,duration):
-    if duration>120: raise RuntimeError("DeepSeek aceita áudios de até 120 segundos. O Gemini não respondeu e o áudio é longo demais para o fallback.")
-    if len(audio)>8*1024*1024: raise RuntimeError("DeepSeek aceita arquivos de até 8 MiB. O Gemini não respondeu e o arquivo excede o limite do fallback.")
-    boundary="----asekwesan"+secrets.token_hex(16)
-    body=(f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"canto.wav\"\r\n"
-          f"Content-Type: audio/wav\r\n\r\n").encode()+audio+f"\r\n--{boundary}--\r\n".encode()
-    req=Request("https://api.deepseek.com/v1/tools/asr",data=body,headers={
-        "Authorization":"Bearer "+key,"Content-Type":"multipart/form-data; boundary="+boundary},method="POST")
-    with urlopen(req,timeout=180) as response:
-        data=json.loads(response.read())
-    transcript=str(data.get("text","")).strip()
-    if not transcript: raise RuntimeError("DeepSeek não retornou texto de transcrição.")
-    return transcript
-
+            rows,transcript=_gemini_one(key,audio,duration)
+            return rows,transcript,"gemini-transcribe-1"
+        except HTTPError as e:errors.append(e.code)
+        except (URLError,TimeoutError):errors.append("network")
+        except (ValueError,RuntimeError):errors.append("response")
+    if 429 in errors:raise RuntimeError("O Gemini atingiu o limite de uso. Confira a chave e tente novamente.")
+    if 401 in errors or 403 in errors:raise RuntimeError("A chave Gemini foi recusada. Confira a configuração no painel.")
+    raise RuntimeError("Gemini indisponível ou sem transcrição válida. O áudio foi preservado; tente novamente.")
 
 def transcription_verses(transcript,duration,timed_words=None):
     lines=[line.strip(" \t-•") for line in str(transcript).replace("\r","\n").split("\n") if line.strip(" \t-•")]
@@ -567,6 +480,11 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/admin/transcription-keys":
             if not self.require(admin=True): return
             return self.reply(200,transcription_status(self.server.root))
+        if path == "/api/admin/reviews":
+            if not self.require(admin=True):return
+            with connect(self.server.root) as db:
+                rows=db.execute("SELECT s.id,s.metadata,s.revision,r.created FROM song_reviews r JOIN songs s ON s.id=r.song_id WHERE r.status='pending' AND s.active=1 ORDER BY r.created DESC").fetchall()
+            return self.reply(200,{"reviews":[{"id":r["id"],"title":json.loads(r["metadata"]).get("title",""),"revision":r["revision"],"created":r["created"]} for r in rows]})
         if path == "/api/admin/suggestions":
             if not self.require(admin=True):return
             with connect(self.server.root) as db:
@@ -853,6 +771,7 @@ class Handler(BaseHTTPRequestHandler):
                         db.execute("INSERT INTO songs(id,metadata,sha256,revision,updated,owner) VALUES (?,?,?,?,?,?)",
                                    (m[1],json.dumps(meta,ensure_ascii=False),sha,revision,int(time.time()),user["id"]))
                         learning.shared_recording(db,user["id"],sha,m[1])
+                    db.execute("INSERT INTO song_reviews(song_id,status,created) VALUES(?,'pending',?) ON CONFLICT(song_id) DO UPDATE SET status='pending',created=excluded.created,reviewed=NULL,reviewer=NULL",(m[1],int(time.time())))
                 return self.reply(200, {"id":m[1], "revision":revision, "sha256":sha})
         except (ValueError, TypeError, json.JSONDecodeError, OSError) as e:
             self.reply(400, {"error":str(e)})
@@ -860,6 +779,18 @@ class Handler(BaseHTTPRequestHandler):
             UPLOADS.release()
 
     def do_PATCH(self):
+        review=re.fullmatch(r"/api/admin/reviews/([a-f0-9]{32})",urlsplit(self.path).path)
+        if review:
+            user=self.require(admin=True)
+            if not user:return
+            with connect(self.server.root) as db:
+                db.execute("BEGIN IMMEDIATE")
+                row=db.execute("SELECT revision,metadata FROM songs WHERE id=? AND active=1",(review[1],)).fetchone()
+                if not row:return self.reply(404,{"error":"Canto não encontrado."})
+                if self.headers.get("If-Match")!=str(row["revision"]):return self.reply(409,{"error":"O canto mudou. Atualize a revisão."})
+                if not json.loads(row["metadata"]).get("rows"):return self.reply(400,{"error":"Salve os versos antes de aprovar."})
+                db.execute("UPDATE song_reviews SET status='reviewed',reviewed=?,reviewer=? WHERE song_id=?",(int(time.time()),user["id"],review[1]))
+            return self.reply(200,{"ok":True})
         suggestion=re.fullmatch(r"/api/admin/suggestions/([a-f0-9]{32})",urlsplit(self.path).path)
         if suggestion:
             if not self.require(admin=True):return
@@ -881,6 +812,7 @@ class Handler(BaseHTTPRequestHandler):
                 meta["streamSha256"]=current.get("streamSha256","");meta["streamBytes"]=current.get("streamBytes",0)
                 revision=old["revision"]+1
                 db.execute("UPDATE songs SET metadata=?,revision=?,updated=? WHERE id=?",(json.dumps(meta,ensure_ascii=False),revision,int(time.time()),m[1]))
+                db.execute("INSERT INTO song_reviews(song_id,status,created) VALUES(?,'pending',?) ON CONFLICT(song_id) DO UPDATE SET status='pending',created=excluded.created,reviewed=NULL,reviewer=NULL",(m[1],int(time.time())))
             return self.reply(200,{"id":m[1],"revision":revision})
         except (ValueError,TypeError,json.JSONDecodeError) as e:
             return self.reply(400,{"error":str(e)})

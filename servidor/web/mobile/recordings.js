@@ -15,12 +15,12 @@ window.recordingsScreen=()=>{
 function showRecList(){
  recView='list';recStopPlayback();
  const bridge=nativeRec(),list=listRec(),active=bridge?.isRecording();
-  main.innerHTML='<h1 class="page-title">Gravar canto</h1><section class="panel"><p class="note">O servidor encaminha o áudio ao Gemini para transcrição aprimorada. O áudio não é publicado automaticamente. Se a nuvem estiver indisponível, o aparelho usa o reconhecedor offline. Revise o texto, especialmente em cantos e idiomas litúrgicos. Para ajudar o reconhecimento, aproxime o celular de quem canta e evite gravar perto de caixas de som. O aparelho usa captura sem processamento de voz quando disponível e uma conversão de áudio com filtro antialias para importações.</p>'+ 
- '<div class="recording-level"><div><b>Nível do microfone</b><span id="levelLabel">Pronto para gravar</span></div><progress id="recordingLevel" max="100" value="0" aria-label="Nível do microfone"></progress><small>Se ficar no vermelho, afaste o aparelho da caixa de som.</small></div>'+ 
+  main.innerHTML='<h1 class="page-title">Gravar canto</h1><section class="panel"><p class="note">O servidor encaminha o áudio ao Gemini para transcrição aprimorada. O áudio não é publicado automaticamente. Se o servidor estiver indisponível, o áudio permanece salvo para tentar novamente. Revise o texto, especialmente em cantos e idiomas litúrgicos. Para ajudar o reconhecimento, aproxime o celular de quem canta e evite gravar perto de caixas de som. O aparelho usa captura sem processamento de voz quando disponível e uma conversão de áudio com filtro antialias para importações.</p>'+
+ '<div class="recording-level"><div><b>Nível do microfone</b><span id="levelLabel">Pronto para gravar</span></div><progress id="recordingLevel" max="100" value="0" aria-label="Nível do microfone"></progress><small>Se ficar no vermelho, afaste o aparelho da caixa de som.</small></div>'+
  '<div class="rec-actions"><button id="recStart" class="rec-btn" '+(!bridge||active||recBusy?'disabled':'')+'>● Iniciar gravação</button><button id="recStop" class="rec-btn danger" '+(!active?'disabled':'')+'>■ Parar e transcrever</button></div>'+
  '<div class="rec-actions"><button id="recImport" class="rec-btn" '+(!bridge||active||recBusy?'disabled':'')+'>Importar áudio e transcrever</button></div>'+
   '<div id="recStatus" class="rec-status" role="status">'+esc(!bridge?'Gravação disponível no APK Android.':active?'Gravando…':recMessage)+'</div><p class="note">Gravações de até 10 minutos. Importações de até 30 minutos, conforme os formatos suportados pelo aparelho. Grave com autorização das pessoas e da casa.</p></section>'+
-  '<section class="panel backup-panel"><h2 class="section">Backup seguro</h2><p class="note">Exporte suas gravações em um arquivo protegido por senha. A senha não fica salva no aplicativo. Guarde o arquivo e a senha em local seguro.</p><label for="backupPassword">Senha do backup · mínimo 10 caracteres</label><input id="backupPassword" class="rec-field" type="password" minlength="10" autocomplete="new-password"><div class="rec-actions"><button type="button" class="rec-btn" id="backupExport">Criar backup criptografado</button><button type="button" class="account-link" id="backupRestore">Restaurar backup</button></div><p id="backupStatus" class="rec-status" role="status"></p></section>'+ 
+  '<section class="panel backup-panel"><h2 class="section">Backup seguro</h2><p class="note">Exporte suas gravações em um arquivo protegido por senha. A senha não fica salva no aplicativo. Guarde o arquivo e a senha em local seguro.</p><label for="backupPassword">Senha do backup · mínimo 10 caracteres</label><input id="backupPassword" class="rec-field" type="password" minlength="10" autocomplete="new-password"><div class="rec-actions"><button type="button" class="rec-btn" id="backupExport">Criar backup criptografado</button><button type="button" class="account-link" id="backupRestore">Restaurar backup</button></div><p id="backupStatus" class="rec-status" role="status"></p></section>'+
   '<h2 class="section">Minhas gravações</h2><div id="recList">'+(list.length?list.map(x=>'<button class="row" data-rec="'+esc(x.id)+'"><span class="mark">'+ico('music')+'</span><span><b>'+esc(x.title)+'</b><small>'+fmt(x.duration)+' · '+esc(statusLabel(x.status,x.transcriptionEngine))+'</small></span><span class="arr">›</span></button>').join(''):'<p class="note">Nenhuma gravação salva neste aparelho.</p>')+'</div>';
   $('backupExport').onclick=()=>{const input=$('backupPassword'),password=input.value;if(password.length<10){$('backupStatus').textContent='Use uma senha com pelo menos 10 caracteres.';return}if(!window.Backup){$('backupStatus').textContent='Backup seguro disponível no APK Android.';return}$('backupStatus').textContent='Preparando arquivo criptografado…';Backup.exportBackup(password);input.value=''};
   $('backupRestore').onclick=()=>{const input=$('backupPassword'),password=input.value;if(password.length<10){$('backupStatus').textContent='Digite a senha usada na criação do backup.';return}if(!window.Backup){$('backupStatus').textContent='Restauração disponível no APK Android.';return}$('backupStatus').textContent='Escolha o arquivo de backup…';Backup.chooseRestore(password);input.value=''};
@@ -29,7 +29,7 @@ function showRecList(){
  $('recStop').onclick=()=>{recBusy=true;bridge.stop();$('recStatus').textContent='Salvando áudio…';$('recStop').disabled=true};
  main.querySelectorAll('[data-rec]').forEach(b=>b.onclick=()=>{if(bridge?.isRecording()){recMessage='Pare a gravação antes de abrir outra.';$('recStatus').textContent=recMessage;return}showRecDetail(b.dataset.rec)});
 }
-function statusLabel(s,engine){if(s==='ready'&&engine==='gemini-transcribe-1')return 'Gemini · revisar versos';if(s==='ready'&&engine==='vosk-local')return 'Offline · revisar versos';return ({transcribing:'Transcrevendo',ready:'Versos disponíveis',pending:'Revisão pendente'})[s]||'Pendente'}
+function statusLabel(s,engine){if(s==='ready'&&engine==='gemini-transcribe-1')return 'Gemini · revisar versos';return ({transcribing:'Transcrevendo',ready:'Versos disponíveis',pending:'Revisão pendente'})[s]||'Pendente'}
 window.recordingEvent=e=>{
  if(e.type?.startsWith('rhythm')){window.rhythmEvent?.(e);return}
  if(e.type==='trainingLevel'){window.toqueLevelEvent?.(e);window.rhythmEvent?.({type:'rhythmLevel',percent:e.percent});return}
@@ -38,7 +38,7 @@ window.recordingEvent=e=>{
  if(e.type==='importing'){recBusy=true;recMessage=e.message||'Importando áudio…'}
  else if(e.type==='recording'){recBusy=false;recMessage='Gravando…'}
  else if(e.type==='saved'){window.learningRecorded?.(e.id);recBusy=false;recMessage='Áudio salvo. Transcrição em andamento.'}
- else if(e.type==='transcribing'){recMessage='Transcrevendo no aparelho…'}
+ else if(e.type==='transcribing'){recMessage='Transcrevendo no servidor com Gemini…'}
  else {recBusy=false;recMessage=e.message||''}
  if(page!=='recordings'&&page!=='library')return;
  if(e.type==='saved'&&e.id&&recView==='list'){const x=getRec(e.id);if(x.id){recId=x.id;renameRec(x);return}}
@@ -156,12 +156,14 @@ function offerPublish(id){
 function publishRec(x){
  recStopPlayback();recView='publish';recId=x.id;
  const cats=['Exu','Caboclo','Pombagira','Preto Velho','Erê','Boiadeiro','Baiano','Marinheiro','Malandro','Ritos','Orixá','Vodum','Outros'];
- main.innerHTML='<button class="link" id="pubBack">‹ Voltar</button><section class="panel"><h1 class="page-title">Dados do canto</h1><p class="note">O canto ficará disponível neste aparelho.</p><label for="pubTitle">Nome do canto</label><input class="rec-field" id="pubTitle" maxlength="120"><label for="pubSinger">Quem cantou</label><input class="rec-field" id="pubSinger" maxlength="120"><label for="pubCategory">Categoria</label><select class="rec-field" id="pubCategory"><option value="">Selecione</option>'+cats.map(c=>'<option>'+esc(c)+'</option>').join('')+'</select><button class="rec-btn" id="pubSave">Salvar nos cantos</button>'+(x.published?'<button class="rec-btn" id="pubRemove">Retirar dos cantos</button>':'')+'<p class="rec-status" id="pubError" role="status"></p></section>';
+ main.innerHTML='<button class="link" id="pubBack">‹ Voltar</button><section class="panel"><h1 class="page-title">Dados do canto</h1><p class="note">O canto ficará disponível neste aparelho.</p><label for="pubTitle">Nome do canto</label><input class="rec-field" id="pubTitle" maxlength="120"><label for="pubSinger">Quem cantou</label><input class="rec-field" id="pubSinger" maxlength="120"><label for="pubCategory">Categoria</label><select class="rec-field" id="pubCategory"><option value="">Selecione</option>'+cats.map(c=>'<option>'+esc(c)+'</option>').join('')+'</select><label class="check"><input type="checkbox" id="pubReviewed"> Ouvi o áudio e conferi o texto e os tempos dos versos.</label><button class="rec-btn" id="pubSave">Salvar nos cantos</button>'+(x.published?'<button class="rec-btn" id="pubRemove">Retirar dos cantos</button>':'')+'<p class="rec-status" id="pubError" role="status"></p></section>';
  $('pubTitle').value=x.title||'';$('pubSinger').value=x.singer||'';$('pubCategory').value=x.category||'';
  $('pubBack').onclick=()=>showRecDetail(x.id);
  $('pubSave').onclick=()=>{
   const title=$('pubTitle').value.trim(),singer=$('pubSinger').value.trim(),category=$('pubCategory').value;
   if(!title||!singer||!category){$('pubError').textContent='Preencha nome, cantor e categoria.';return}
+  if(!Array.isArray(x.rows)||!x.rows.length){$('pubError').textContent='Adicione e revise os versos antes de enviar.';return}
+  if(!$('pubReviewed').checked){$('pubError').textContent='Confirme a revisão do texto e dos tempos antes de enviar.';return}
   const err=nativeRec().publish(x.id,title,singer,category);if(err){$('pubError').textContent=err;return}
   if(window.CloudSync?.configured())CloudSync.sync();
   showRecDetail(x.id);

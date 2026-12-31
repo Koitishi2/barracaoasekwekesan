@@ -2,7 +2,13 @@
 
 Aplicativo Android e versão web instalável para aprender pontos, compartilhar gravações e acompanhar a mensalidade do barracão.
 
-## Versão 0.0.87
+## Versão 0.0.88
+
+- Transcrição exclusivamente pelo Gemini no servidor, com segunda chave Gemini opcional. O APK não inclui Vosk.
+- A gravação pede confirmação de revisão antes do envio. O painel recebe uma fila de transcrições com aviso de pendências, edição de versos e tempos e confirmação administrativa.
+- Os cantos existentes entram na fila de revisão na primeira atualização. A fila não altera automaticamente as letras publicadas.
+
+### Versão 0.0.87
 
 - Preceitos abre os temas e animações mesmo quando o servidor ainda não oferece o registro de XP. O aplicativo informa quando a confirmação está indisponível.
 

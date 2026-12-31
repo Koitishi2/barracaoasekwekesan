@@ -284,11 +284,12 @@ def handle(h,method,path,connect,digest):
             settings=db.execute('SELECT * FROM contribution_settings WHERE id=1').fetchone()
             if method=='GET' and endpoint=='me':
                 month=month_value(parse_qs(urlsplit(h.path).query).get('month',[current_month()])[0])
-                row=db.execute('SELECT status,amount,source FROM contributions WHERE user_id=? AND month=?',(user['id'],month)).fetchone()
+                row=db.execute('SELECT status,amount,source,paid_date FROM contributions WHERE user_id=? AND month=?',(user['id'],month)).fetchone()
                 payment=dict(row) if row else {'status':'pending','amount':100}
                 pix=None
                 if settings:pix={'key':settings['pix_key'],'merchant':settings['merchant'],'payloads':{str(a):pix_payload(settings,a,payment_txid(user['id'],month)) for a in (100,)}}
                 source=payment.pop('source',None)
+                if not payment.get('paid_date'):payment.pop('paid_date',None)
                 payment['receipt']=bool(db.execute('SELECT 1 FROM contribution_receipts WHERE user_id=? AND month=?',(user['id'],month)).fetchone())
                 refresh_reminders(db,user['id'])
                 return committed_reply(200,{'userId':user['id'],'reminderPlan':reminder_plan(db,user['id']),'rewards':reward_state(db,user['id']),'monthlyPaid':[r[0] for r in db.execute("SELECT month FROM contributions WHERE user_id=? AND status='paid' AND month LIKE ?",(user['id'],month[:4]+'-%'))],'reminders':reminder_list(db,user['id']),'role':'admin' if admin else 'filho','name':user['name'],'month':month,'payment':payment,'pix':pix,'deadline':person_due(db,user['id'],month,due_day),'phoneLinked':bool(db.execute('SELECT 1 FROM recovery_phones WHERE user_id=?',(user['id'],)).fetchone()),'confirmationSource':(source or 'manual') if payment['status']=='paid' else None})

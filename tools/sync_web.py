@@ -6,7 +6,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ANDROID = ROOT / "android/app/src/main/assets"
 WEB = ROOT / "servidor/web/mobile"
 GRADLE = ROOT / "android/app/build.gradle"
-WEB_REVISION = "bancos15"
+WEB_REVISION = "abertura16"
 SHARED = (
     "abertura.mp4", "alignment.js", "app.js", "arte.jpg", "auth-gate.css",
     "auth-gate.js", "calendar.js", "contributions-adapter.js", "contributions-ui.js",

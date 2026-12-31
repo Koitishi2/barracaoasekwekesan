@@ -1,5 +1,11 @@
 # Histórico de versões
 
+## 0.0.78 — Abertura de bancos no Pix
+
+- Cópia e abertura executadas juntas no Android, com retorno de erro quando o banco não abre.
+- No navegador, a ação informa como abrir o banco manualmente.
+- Mensalidades confirmadas mostram valor e data e deixam de oferecer nova cobrança.
+
 ## 0.0.77 — Novos bancos no Pix
 
 - PicPay e Inter disponíveis na seleção de banco para Android e web.

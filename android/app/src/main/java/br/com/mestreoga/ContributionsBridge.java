@@ -44,23 +44,40 @@ public final class ContributionsBridge {
             activity.contributionResult(id,status,result);
         });
     }
-    @JavascriptInterface public boolean openBank(String bank){
-        String pkg;
-        if("nubank".equals(bank))pkg="com.nu.production";
-        else if("picpay".equals(bank))pkg="com.picpay";
-        else if("inter".equals(bank))pkg="br.com.intermedium";
-        else if("bb".equals(bank))pkg="br.com.bb.android";
-        else if("caixa".equals(bank))pkg="br.gov.caixa.superapp";
-        else if("itau".equals(bank))pkg="com.itau";
-        else if("bradesco".equals(bank))pkg="com.bradesco";
-        else if("santander".equals(bank))pkg="com.santander.app";
-        else return false;
+    static String bankPackage(String bank){
+        if("nubank".equals(bank))return "com.nu.production";
+        if("picpay".equals(bank))return "com.picpay";
+        if("inter".equals(bank))return "br.com.intermedium";
+        if("bb".equals(bank))return "br.com.bb.android";
+        if("caixa".equals(bank))return "br.gov.caixa.superapp";
+        if("itau".equals(bank))return "com.itau";
+        if("bradesco".equals(bank))return "com.bradesco";
+        if("santander".equals(bank))return "com.santander.app";
+        return null;
+    }
+    // The WebView calls this on its bridge thread. Copy and launch together on the UI thread.
+    @JavascriptInterface public String copyAndOpenBank(String bank,String value){
+        if(value==null||value.length()>1000||!value.startsWith("000201"))return "invalid";
+        String pkg=bankPackage(bank);
+        java.util.concurrent.FutureTask<String> task=new java.util.concurrent.FutureTask<>(()->{
+            try{
+                ClipboardManager cm=(ClipboardManager)activity.getSystemService(Context.CLIPBOARD_SERVICE);
+                if(cm==null)return "copy_failed";
+                cm.setPrimaryClip(ClipData.newPlainText("Pix",value));
+            }catch(Exception e){return "copy_failed";}
+            if(pkg==null)return "copied";
+            try{
+                android.content.Intent intent=activity.getPackageManager().getLaunchIntentForPackage(pkg);
+                if(intent==null)return "missing";
+                activity.startActivity(intent);
+                return "opened";
+            }catch(Exception e){return "launch_failed";}
+        });
         try{
-            android.content.Intent intent=activity.getPackageManager().getLaunchIntentForPackage(pkg);
-            if(intent==null)return false;
-            activity.runOnUiThread(()->{try{activity.startActivity(intent);}catch(Exception ignored){}});
-            return true;
-        }catch(Exception e){return false;}
+            if(android.os.Looper.myLooper()==android.os.Looper.getMainLooper())task.run();
+            else activity.runOnUiThread(task);
+            return task.get(5,java.util.concurrent.TimeUnit.SECONDS);
+        }catch(Exception e){task.cancel(false);return "launch_failed";}
     }
     @JavascriptInterface public void copy(String value){
         if(value==null||value.length()>1000)return;

@@ -59,6 +59,17 @@ class ContributionsTest(unittest.TestCase):
   self.assertEqual(self.call('/api/contributions/admin/user',token,{'id':'admin','role':'filho','active':False})[0],400)
   self.assertEqual(self.call('/api/users',self.admin)[0],200)
 
+ def test_confirmed_payment_state(self):
+  _,member=self.call('/api/register',data={'name':'Pagamento Teste','login':'pagamento.estado','password':'senha-teste-12345'})
+  month='2026-12'
+  self.assertEqual(self.call('/api/contributions/admin/payment',self.admin,{'id':member['id'],'month':month,'amount':150,'status':'paid','paidDate':'2026-12-23'})[0],200)
+  status,state=self.call('/api/contributions/me?month='+month,member['token'])
+  self.assertEqual(status,200)
+  self.assertEqual(state['payment']['status'],'paid')
+  self.assertEqual(state['payment']['paid_date'],'2026-12-23')
+  self.assertEqual(state['payment']['amount'],150)
+  self.assertEqual(self.call('/api/contributions/report',member['token'],{'month':month,'amount':150})[0],409)
+
  def test_variable_contribution(self):
   _,member=self.call('/api/register',data={'name':'Valor Teste','login':'valor.teste','password':'senha-teste-12345'})
   token=member['token'];month=contributions.current_month()

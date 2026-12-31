@@ -15,7 +15,15 @@
   root.replaceChildren();
   const wrap=el('div','','contrib-wrap');root.append(wrap);
   const message=el('p','','contrib-message');message.setAttribute('role','status');
-  const call=async(path,body)=>api('/api/contributions/'+path,body);
+  const call=async(path,body)=>{
+   try{return await api('/api/contributions/'+path,body)}
+   catch(e){
+    if(e.message==='Pagamento já confirmado.'&&path!=='me?month='+month){
+     await load();throw Error('Esta mensalidade já foi confirmada pela gestão.');
+    }
+    throw e;
+   }
+  };
   const fail=e=>{message.textContent=e.message||'Não foi possível concluir.'};
   const run=fn=>async()=>{try{await fn()}catch(e){fail(e)}};
   function receiptButton(uid,mon,amountInput,dateInput,target){
@@ -91,7 +99,7 @@
    wrap.append(hero);
    if(state.role!=='admin')wrap.append(monthlyPanel(state),reminderPanel(state));
    const [mwrap,minput]=field('Mês de referência','month',month,{required:true});
-   minput.onchange=run(async()=>{if(minput.value){month=minput.value;await load()}});
+   minput.onchange=run(async()=>{if(minput.value){message.textContent='';month=minput.value;await load()}});
    wrap.append(mwrap);
    if(state.role==='admin'&&adminData){drawAdmin();wrap.append(message);return}
    const payment=state.payment, c=card('Minha cartela',monthLabel(month));
@@ -100,13 +108,17 @@
     c.append(el('p',state.deadline.mode==='pending'?'Contribuição pendente.':state.deadline.mode==='overdue'?'Contribuição marcada como vencida.':n>0?'Faltam '+n+' dia(s) para o vencimento.':n===0?'A contribuição vence hoje.':'Contribuição vencida há '+(-n)+' dia(s).','contrib-reminder'));
    }
    const shown=displayStatus(payment.status,state.deadline),badge=el('span',statusText[shown],'contrib-badge '+shown);c.append(badge);
+   if(payment.status==='paid'){
+    const date=payment.paid_date?' em '+payment.paid_date.split('-').reverse().join('/'):'';
+    c.append(el('p','Pagamento confirmado pela gestão'+date+' · R$ '+Number(payment.amount).toLocaleString('pt-BR',{minimumFractionDigits:2}),'contrib-muted'));
+   }
    c.append(el('p','Olá, '+state.name+'. O valor mínimo é R$ 100,00.'));
    const [vw,vi]=field('Valor da contribuição (R$)','number',amount,{min:100,max:999999,step:1,required:true});
-   c.append(vw,button('Atualizar valor',run(async()=>{
+   if(payment.status!=='paid')c.append(vw,button('Atualizar valor',run(async()=>{
     const n=Number(vi.value);if(!vi.reportValidity()||!Number.isInteger(n)||n<100||n>999999)throw Error('Informe um valor inteiro a partir de R$ 100.');
     amount=n;draw();
    }),'contrib-secondary'));
-   if(state.pix){
+   if(state.pix&&payment.status!=='paid'){
     const box=el('div','','contrib-pix'),qr=el('div','','contrib-qr');
     let payload=state.pix.payloads[String(amount)]||null;
     const picker=el('div','','contrib-bank-picker');picker.hidden=true;
@@ -123,13 +135,23 @@
      picker.hidden=!picker.hidden;copy.setAttribute('aria-expanded',String(!picker.hidden));
     });
     copy.setAttribute('aria-expanded','false');
-    const launch=button('Copiar Pix e abrir banco',run(async()=>{
-     await copyPix();
-     let opened=false;
-     if(window.ContributionsBridge&&typeof ContributionsBridge.openBank==='function'&&bank.value!=='other'){
-      opened=ContributionsBridge.openBank(bank.value);
+    const nativeBank=!!window.ContributionsBridge;
+    const launch=button(nativeBank?'Copiar Pix e abrir banco':'Copiar Pix',run(async()=>{
+     if(!payload)throw Error('Aguarde a geração do Pix.');
+     const name=banks.find(b=>b[0]===bank.value)[1];
+     if(nativeBank){
+      let result;
+      try{result=ContributionsBridge.copyAndOpenBank(bank.value,payload)}
+      catch(_){await copyPix();message.textContent='Pix copiado. Abra '+name+' manualmente. Atualize o aplicativo para abertura direta.';return}
+      if(result==='invalid'||result==='copy_failed')throw Error('Não foi possível copiar o Pix. Tente novamente.');
+      message.textContent=result==='opened'?'Pix copiado. No banco, use Pix Copia e Cola.':
+       result==='missing'?'Pix copiado. '+name+' não foi encontrado neste aparelho. Abra o banco manualmente.':
+       result==='copied'?'Pix copiado. Abra seu banco manualmente.':'Pix copiado. Não foi possível abrir '+name+'. Abra o banco manualmente.';
+      call('intent',{month,amount}).catch(()=>{});
+     }else{
+      await copyPix();
+      message.textContent='Pix copiado. Abra '+name+' e use Pix Copia e Cola.';
      }
-     message.textContent=opened?'Pix copiado. Cole em Pix Copia e Cola no banco e confirme por lá.':'Pix copiado. Abra '+banks.find(b=>b[0]===bank.value)[1]+' manualmente e use Pix Copia e Cola.';
     }));
     const onlyCopy=button('Somente copiar Pix',run(async()=>{
      await copyPix();message.textContent='Pix copiado. Abra seu banco e cole em Pix Copia e Cola.';
@@ -147,7 +169,7 @@
     box.append(qr,el('b','Pix · '+state.pix.merchant),el('p','Escaneie o QR Code ou copie o código Pix.','contrib-muted'));
     box.append(copy,picker);
     c.append(box);
-   }else c.append(el('p','Pix ainda não configurado pela administração.','contrib-muted'));
+   }else if(payment.status!=='paid')c.append(el('p','Pix ainda não configurado pela administração.','contrib-muted'));
    if(payment.status!=='paid'){
     const upload=el('label','Comprovante opcional (PDF, JPG ou PNG, até 2 MB)','contrib-field'),file=el('input');
     file.type='file';file.accept='application/pdf,image/jpeg,image/png';upload.append(file);c.append(upload);

@@ -1,90 +1,86 @@
 # Barracão Asé Kwe Kesan
 
-Aplicativo Android e versão web instalável para organizar cantos, gravar e ouvir áudio, acompanhar letras em karaokê e estudar toques de atabaque.
+Aplicativo Android e versão web instalável para aprender pontos, compartilhar gravações e acompanhar a mensalidade do barracão.
 
-## Versão do código · 0.0.76
+## Versão 0.0.76
 
-Android e aplicativo web usam a mesma versão definida em `android/app/build.gradle`.
-A versão Android publicada está em [GitHub Releases](https://github.com/Koitishi2/barracaoasekwekesan/releases/latest). A versão web publicada pode ser consultada no [manifesto web](https://cantos.umaamigaarquiteta.cloud/mobile/release.json).
+- [Baixar APK Android](https://github.com/Koitishi2/barracaoasekwekesan/releases/latest)
+- [Abrir site e painel](https://cantos.umaamigaarquiteta.cloud/)
+- [Abrir aplicativo web](https://cantos.umaamigaarquiteta.cloud/mobile/)
+- [Consultar versão web publicada](https://cantos.umaamigaarquiteta.cloud/mobile/release.json)
 
-## Mensalidade
+O aplicativo verifica atualizações na Release estável do GitHub. O download é interno e mostra o progresso. A instalação exige confirmação do Android e pode exigir autorização para instalar dessa origem. A assinatura e o SHA-256 são verificados.
 
-O calendário mostra os 12 meses do ano e os pagamentos confirmados pela gestão. O valor mínimo é R$ 100 e pode ser aumentado em reais inteiros. O QR Code Pix usa o valor escolhido. A confirmação depende da gestão ou da conciliação de extrato.
+## Funcionalidades
 
-Os lembretes são exibidos com 10, 5, 2 e 1 dia de antecedência. As notificações Android dependem da permissão do dispositivo.
+- **Aprender** — pontos organizados por grupo, player com letra sincronizada, exercícios, XP, insígnias e classificação semanal. A escuta completa é validada no servidor para reduzir ganhos por saltos.
+- **Playlist** — seleção e reprodução contínua de pontos, com lista vinculada à conta. Ao terminar uma escuta válida, o usuário pode escolher continuar.
+- **Gravar e compartilhar** — gravação no aparelho, revisão e envio autenticado ao catálogo. Os pontos publicados podem ser ouvidos e sincronizados para uso offline.
+- **Transcrição** — processada no servidor. O painel permite configurar provedores e revisar letras e tempos. Qwen e Gemini estão previstos na configuração; DeepSeek é uma opção de reserva configurável. Disponibilidade depende de credenciais e do serviço contratado. A transcrição pode conter erros e precisa de revisão humana.
+- **Mensalidade** — calendário de 12 meses, valor mínimo de R$ 100, vencimentos individuais e lembretes em 10, 5, 2 e 1 dia. As notificações dependem das permissões e da plataforma.
+- **Pix** — QR Code e copia e cola, seleção de banco e tentativa de abertura do app bancário no Android. No navegador, o banco é aberto manualmente.
+- **Comprovantes** — OCR local no servidor sugere beneficiário, valor e data. A gestão revisa os dados e confirma o crédito no extrato. Um comprovante ou a abertura do banco não comprova recebimento.
+- **Gestão** — administradores consultam pessoas, pagamentos, histórico, prazos e conciliação OFX. A conta principal fica oculta das listas e protegida contra alterações por outros administradores.
+- **Conta** — login, sessão e recuperação por telefone quando o serviço SMS estiver configurado. O aplicativo web pode ser adicionado à tela inicial do iPhone pelo Safari.
 
-## Revisão do acervo
+## Organização
 
-A revisão de “Dói, dói, dói” no catálogo foi atualizada com tempos por palavra estimados a partir do áudio. Os versos ainda devem ser conferidos pela casa. Essa revisão fica no servidor e não exige novo APK.
+| Pasta | Conteúdo |
+|---|---|
+| `android/` | Projeto Android e interface compartilhada em `app/src/main/assets/` |
+| `servidor/` | API Python, banco SQLite, painel, web e testes |
+| `servidor/web/mobile/` | Interface web gerada a partir dos arquivos Android |
+| `servidor/deploy/` | Serviço systemd, proxy e scripts de publicação |
+| `tools/` | Sincronização, build, publicação e logs SSH |
+| `tests/` | Testes da interface e dos fluxos locais |
+| `docs/` | Documentação e histórico complementar |
 
-## Player no celular
+## Validar localmente
 
-O player de aprendizagem aproveita a largura disponível em telas de até 600 px, respeitando as áreas seguras. Validado em 320 e 393 px.
-
-## Escutas e conquistas
-
-Cada escuta completa validada vale 2 XP. O perfil mostra contagens por ponto e insígnias de 10, 50 e 100 escutas do mesmo ponto. A classificação semanal inclui XP, pontos aprendidos e escutas. A validação requer conexão e conta autenticada.
-
-Para preparar somente a API e a web para a VPS, execute `python tools/stage_web_api.py` e use o arquivo BAT gerado. O APK permanece no GitHub Releases.
-
-## Baixar
-
-Acesse [Releases](https://github.com/Koitishi2/barracaoasekwekesan/releases) e escolha o APK da versão desejada. Para uso normal, prefira a versão mais recente. O Android pode solicitar autorização para instalar a partir da origem escolhida.
-
-## Estrutura
-
-- `android/` — projeto Android e recursos visuais.
-- `servidor/` — API Python, painel, app web e testes.
-- `docs/` — decisões, validações e registros de versões.
-- [CHANGELOG.md](CHANGELOG.md) — histórico das alterações.
-
-## Compilar Android
-
-Instale o Android SDK 35 e um JDK compatível com o Gradle do projeto. Em `android/`, execute `gradlew.bat :app:assembleDebug` no Windows.
-
-Para gerar uma atualização assinada compatível com instalações existentes, configure localmente `ASE_KEYSTORE_PATH`, `ASE_KEYSTORE_PASSWORD`, `ASE_KEY_ALIAS` e `ASE_KEY_PASSWORD` e execute `gradlew.bat :app:assembleRelease`. A chave de assinatura original deve ser preservada em local seguro. Sem ela o release será gerado sem assinatura.
-
-## Servidor
-
-O servidor usa Python, SQLite e ffmpeg. As configurações de produção e chaves de API ficam fora do repositório. Consulte `servidor/deploy/` para os exemplos de serviço e proxy. Os testes estão em `servidor/tests/`.
-
-## Atualizações sincronizadas
-
-Os arquivos compartilhados são mantidos em `android/app/src/main/assets`.
-O gerador adapta os caminhos de áudio e acrescenta recursos próprios do navegador.
+Requisitos básicos para os testes são Python 3.12 e Node.js. Para Android, instale o SDK 35 e um JDK compatível com o Gradle do projeto.
 
 ```powershell
 python tools/sync_web.py --write
 python tools/sync_web.py --check
+python -m unittest discover -s servidor/tests
+node tests/pix-bank-picker.test.cjs
+node tests/listening.test.cjs
+node tests/update-notice.test.cjs
+node tests/portable-backup.test.cjs
 ```
 
-Configure localmente as quatro variáveis de assinatura descritas acima.
-O comando abaixo incrementa a versão, gera a web, executa os testes, compila e verifica o APK e monta um único pacote com checksums.
+A sincronização gera a web a partir da interface Android. Edite os arquivos compartilhados na pasta Android e regenere a web. O CI executa verificações de sincronização e testes.
+
+## Compilar e publicar Android
+
+Em `android/`, execute `gradlew.bat :app:assembleDebug` no Windows. Para uma atualização compatível, preserve a chave de assinatura original e configure localmente `ASE_KEYSTORE_PATH`, `ASE_KEYSTORE_PASSWORD`, `ASE_KEY_ALIAS` e `ASE_KEY_PASSWORD`. Nunca envie esses valores ao Git.
 
 ```powershell
 python tools/release.py --next
 ```
 
-Para publicar o APK no GitHub, atualize README e CHANGELOG, faça o commit do código e execute:
+O comando incrementa a versão, sincroniza a web, testa, compila e verifica a assinatura. O pacote fica em `dist/`. Atualize README e CHANGELOG e faça commit antes de publicar a Release.
 
 ```powershell
 python tools/publish_github.py dist/PASTA-DO-PACOTE
 ```
 
-O script envia o commit e cria a Release estável com o APK assinado. A tag usa `android-v0.0.N` e o código Android deve ser `N`. O GitHub fornece o SHA-256 do asset. Não publique chaves ou bancos. A publicação do site/API no VPS continua separada quando houver alterações no servidor. Para publicar somente o site/API sem enviar APK, use `servidor/deploy/publicar-web-github.sh` após enviar os arquivos necessários. O manifesto antigo do VPS é mantido para instalações anteriores à 0.0.62.
+O GitHub CLI precisa estar autenticado. O script verifica o SHA-256 e cria uma Release pública. O APK permanece no GitHub.
 
-## Segurança e conteúdo
+## Servidor e web
 
-Este repositório não inclui credenciais, banco de produção, chave de assinatura ou gravações privadas. As letras automáticas e os guias de toque precisam de revisão humana. As fontes e limitações estão documentadas em `docs/`.
+A API usa Python, SQLite e ffmpeg. A leitura de comprovantes usa Tesseract com português e Poppler (`pdftotext` e `pdftoppm`). Os scripts de publicação instalam esses pacotes no Ubuntu quando ausentes. O serviço roda atrás do Nginx; os dados e segredos ficam fora do repositório.
 
-[Histórico detalhado por versão](docs/HISTORICO-VERSOES.md)
+```powershell
+python tools/stage_web_api.py
+```
 
-A partir da versão 0.0.62, o app consulta somente a Release estável mais recente do GitHub. O APK é baixado dentro do app com progresso até 100%, SHA-256 e assinatura verificados. A instalação exige confirmação do Android. O repositório precisa ser público para acesso sem conta. O servidor continua responsável pelos cantos, contas e dados; o site precisa de implantação quando seu próprio código mudar.
+O comando prepara a API e a web em `dist/` e gera um BAT local. O publicador SSH solicita a senha no terminal e grava o resultado em `logs/ssh/`. O fluxo sincronizado também atualiza o manifesto de versão do APK, cujo arquivo está no GitHub.
 
-## Cartela de contribuição
+Configure os serviços de transcrição pelo painel administrativo ou pelas variáveis de ambiente no servidor. A recuperação SMS depende de TextBee ou Twilio configurado e de um emissor autorizado. Confirmação Pix automática pelo banco exige integração financeira autorizada. OCR e OFX auxiliam a conciliação, sem comprovar por si sós um crédito bancário.
 
-Entre com uma conta para consultar a cartela. Administradores configuram o Pix e confirmam os pagamentos manualmente. As contas existentes aparecem no painel. [Prévia visual](docs/previa-contribuicoes.png).
+## Segurança e limites
 
-## Playlist e reprodução contínua
+Não publique senhas, chaves de API, keystores, bancos de produção ou gravações privadas. A leitura de comprovantes pode errar e não verifica autenticidade. Confirme o crédito no extrato antes de aprovar. Letras e sincronização automáticas também podem precisar de revisão.
 
-Em Aprender → Playlist, selecione até 100 pontos, organize a ordem e reproduza em sequência. A lista é salva por conta no servidor e compartilhada entre Android e web. Ao concluir uma escuta validada, a janela permite ouvir a próxima ou seguir em sequência. A prévia interativa está em `tests/listen-preview.html?preview=1`.
+Consulte [CHANGELOG.md](CHANGELOG.md) e [histórico detalhado](docs/HISTORICO-VERSOES.md).

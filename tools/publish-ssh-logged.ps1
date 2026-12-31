@@ -14,15 +14,25 @@ function Write-DeployLog([string]$message) {
     Write-Host $line
     Add-Content -LiteralPath $log -Value $line -Encoding UTF8
 }
+function ConvertTo-DeployLogLines([string]$text) {
+    $clean = [regex]::Replace($text, '\x1B\[[0-?]*[ -/]*[@-~]', '')
+    $clean = [regex]::Replace($clean, '[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]', '')
+    foreach ($part in ($clean -split '[\r\n]+')) {
+        $line = $part.Trim()
+        if (!$line -or $line -match '^(Scanning (processes|linux images)|[0-9]+%\s*\[)') { continue }
+        $line
+    }
+}
 function Invoke-LoggedCommand([string]$command, [string[]]$arguments) {
     Write-DeployLog ("Executando " + $command + ". Digite a senha somente no terminal se solicitada.")
     $oldPreference = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     try {
         & $command @arguments 2>&1 | ForEach-Object {
-            $line = $_.ToString()
-            Write-Host $line
-            Add-Content -LiteralPath $log -Value $line -Encoding UTF8
+            foreach ($line in (ConvertTo-DeployLogLines $_.ToString())) {
+                Write-Host $line
+                Add-Content -LiteralPath $log -Value $line -Encoding UTF8
+            }
         }
         $code = $LASTEXITCODE
     } finally { $ErrorActionPreference = $oldPreference }
@@ -34,6 +44,9 @@ try {
     Write-DeployLog ("Inicio: " + $PackageName)
     if (!(Test-Path -LiteralPath (Join-Path $package 'publicar.sh'))) { throw 'Pacote ou publicar.sh ausente.' }
     if ($ValidateOnly) {
+        $sample = [char]27 + '[2K' + '          OK API' + [char]13 + '   Scanning processes... [====]'
+        $clean = @(ConvertTo-DeployLogLines $sample)
+        if ($clean.Count -ne 1 -or $clean[0] -ne 'OK API') { throw 'Falha na limpeza do log.' }
         $exitCode = Invoke-LoggedCommand 'cmd.exe' @('/c', 'echo Teste de captura local')
         Write-DeployLog 'Validacao local concluida. SSH nao executado.'
     } else {

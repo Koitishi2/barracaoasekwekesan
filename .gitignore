@@ -23,3 +23,6 @@
 /Publicar-*.bat
 
 /logs/ssh/
+
+# Logs locais de compilacao e publicacao
+/*.log

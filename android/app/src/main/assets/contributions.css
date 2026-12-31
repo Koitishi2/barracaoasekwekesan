@@ -40,3 +40,18 @@
 .monthly-year-cell.confirmed{background:#624052;border-color:#ffbd78;color:#ffe0b3}
 .monthly-count{color:#ffbd78;font-weight:700}
 @media(prefers-reduced-motion:reduce){.monthly-flame{animation:none;will-change:auto}}
+
+.contrib-people-workspace{display:grid;grid-template-columns:minmax(190px,.85fr) minmax(0,1.5fr);gap:14px;align-items:start}
+.contrib-directory,.contrib-profile{min-width:0;border:1px solid #76556c;border-radius:15px;background:#302237;padding:14px}
+.contrib-directory h3,.contrib-profile h3{font-family:Georgia,serif;color:#ffdbab;margin:4px 0 10px}
+.contrib-directory input{width:100%;padding:10px;border:1px solid #79566d;border-radius:9px;background:#211925;color:#f5e7ef;margin-bottom:10px}
+.contrib-directory-list{display:grid;gap:7px;max-height:520px;overflow:auto}
+.contrib-directory-person{display:grid;gap:3px;text-align:left;background:#38273e;color:#f7e6ef;border:1px solid #69485f;border-radius:10px;padding:11px;cursor:pointer}
+.contrib-directory-person small,.contrib-profile .contrib-muted{color:#d1b4c6}
+.contrib-directory-person.selected{background:#53364c;border-color:#efb771;box-shadow:inset 3px 0 #efb771}
+.contrib-year-calendar{grid-template-columns:repeat(3,minmax(0,1fr))}
+.contrib-year-calendar .contrib-month{font-size:12px;padding:10px 4px}
+.contrib-month.current{outline:2px solid #efb771;outline-offset:1px}
+.contrib-due-editor{padding:12px;border:1px solid #76556c;border-radius:12px;background:#38273e;margin:12px 0}
+.contrib-access{margin-top:18px;border-top:1px solid #76556c}
+@media(max-width:700px){.contrib-people-workspace{grid-template-columns:1fr}.contrib-directory-list{max-height:220px}}

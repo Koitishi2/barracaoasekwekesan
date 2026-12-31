@@ -1,5 +1,11 @@
 # Histórico de versões
 
+## 0.0.72 — Gestão de pessoas
+
+- Lista pesquisável e ficha lateral com calendário de 12 meses.
+- Vencimento individual por pessoa e mês, com controle automático ou manual.
+- Layout adaptado para celular e navegador, com acesso aos dados da pessoa na ficha.
+
 ## 0.0.71 — Movimento das velas
 
 - As chamas da mensalidade se movem individualmente no Android e na web.

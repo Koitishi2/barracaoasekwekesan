@@ -10,8 +10,8 @@
  const displayStatus=(status,deadline)=>status==='paid'?'paid':status==='review'?'review':(deadline?.overdue??(deadline?.days<0))?'overdue':'pending';
  const roles=[['filho','Filho'],['admin','Administrador']];
  window.renderContributions=async function(root,api){
-  let selectedPerson=null,historyYear=String(new Date().getFullYear()),historyData=null;
-  let month=monthNow(),state=null,amount=100,adminData=null,serial=0,adminTab='resumo';
+  let selectedPerson=null,historyYear=String(new Date().getFullYear()),historyData=null,selectedMonth=new Date().getMonth(),personQuery='',personRequest=0;
+  let month=monthNow(),state=null,amount=100,adminData=null,serial=0,adminTab='pessoas';
   root.replaceChildren();
   const wrap=el('div','','contrib-wrap');root.append(wrap);
   const message=el('p','','contrib-message');message.setAttribute('role','status');
@@ -23,7 +23,13 @@
    const ticket=++serial;
    const data=await call('me?month='+month);if(ticket!==serial)return;
    state=data;amount=Number(data.payment?.amount)>=100?Number(data.payment.amount):100;
-   if(data.role==='admin')adminData=await call('admin/list?month='+month);
+   if(data.role==='admin'){
+    adminData=await call('admin/list?month='+month);
+    if(!selectedPerson&&adminTab==='pessoas'&&adminData.users.length){
+     selectedPerson=(adminData.users.find(u=>u.role!=='admin'&&u.active)||adminData.users[0]).id;historyYear=month.slice(0,4);selectedMonth=Number(month.slice(5,7))-1;
+    }
+    if(selectedPerson)historyData=await call('admin/history?id='+encodeURIComponent(selectedPerson)+'&year='+historyYear);
+   }
    if(ticket===serial)draw();
   }
   function monthlyPanel(data){
@@ -123,7 +129,19 @@
    const c=card('Gestão da contribuição','Selecione um assunto para consultar ou alterar.');
    const members=adminData.users.filter(u=>u.role!=='admin'&&u.active);
    const panels={},nav=el('div','','contrib-tabs');nav.setAttribute('role','navigation');nav.setAttribute('aria-label','Gestão de contribuições');
-   const drawPage=key=>{adminTab=key;draw()};
+   const choosePerson=async uid=>{
+    const request=++personRequest;
+    const result=await call('admin/history?id='+encodeURIComponent(uid)+'&year='+historyYear);
+    if(request!==personRequest)return;
+    selectedPerson=uid;historyData=result;adminTab='pessoas';draw();
+   };
+   const drawPage=key=>run(async()=>{
+    adminTab=key;
+    if(key==='pessoas'&&!selectedPerson&&adminData.users.length){
+     await choosePerson(adminData.users[0].id);return;
+    }
+    draw();
+   })();
    for(const [key,label] of [['resumo','Resumo'],['pagamentos','Pagamentos'],['pessoas','Pessoas'],['adicionar','Adicionar pessoa'],['prazos','Vencimentos'],['pix','Pix']]){
     const panel=el('div','','contrib-tab-panel');panel.hidden=key!==adminTab;panels[key]=panel;
     const tab=button(label,()=>drawPage(key),'contrib-tab');tab.setAttribute('aria-pressed',String(key===adminTab));nav.append(tab)
@@ -160,50 +178,81 @@
      await call('admin/payment',{id:u.id,month,status,amount:Number(ai.value)});message.textContent='Registro atualizado.';await load()
     })));return row
    },'payments');
-   pagination(panels.pessoas,adminData.users,u=>{
-    const row=el('article','','contrib-person');row.append(el('b',u.name),el('p',(u.login||'Conta temporária')+' · '+(u.role==='admin'?'Administrador':'Filho')+(u.active?'':' · suspenso'),'contrib-muted'));
-    row.append(button('Ver calendário',run(async()=>{
-     selectedPerson=u.id;historyData=await call('admin/history?id='+encodeURIComponent(u.id)+'&year='+historyYear);
-     adminTab='pessoas';draw();
+   const peopleWorkspace=el('div','','contrib-people-workspace');
+   const directory=el('section','','contrib-directory'),profile=el('section','','contrib-profile');
+   const search=el('input');search.type='search';search.placeholder='Buscar pessoa';search.setAttribute('aria-label','Buscar pessoa');
+   search.value=personQuery;
+   const list=el('div','','contrib-directory-list');
+   directory.append(el('h3','Pessoas'),search,list);
+   peopleWorkspace.append(directory,profile);panels.pessoas.append(peopleWorkspace);
+   function drawList(){
+    list.replaceChildren();
+    const matches=adminData.users.filter(u=>(u.name+' '+(u.login||'')).toLocaleLowerCase('pt-BR').includes(personQuery.toLocaleLowerCase('pt-BR')));
+    for(const u of matches){
+     const b=button('',run(async()=>{selectedMonth=Number(month.slice(5,7))-1;historyYear=month.slice(0,4);await choosePerson(u.id)}),'contrib-directory-person'+(selectedPerson===u.id?' selected':''));
+     b.setAttribute('aria-pressed',String(selectedPerson===u.id));
+     b.append(el('strong',u.name),el('small',(u.login||'Conta temporária')+' · '+(u.active?'Ativo':'Suspenso')));
+     list.append(b);
+    }
+    if(!matches.length)list.append(el('p','Nenhuma pessoa encontrada.','contrib-muted'));
+   }
+   search.oninput=()=>{personQuery=search.value;drawList()};drawList();
+   const u=adminData.users.find(x=>x.id===selectedPerson);
+   if(!u||!historyData){
+    profile.append(el('p','Selecione uma pessoa para consultar o calendário.','contrib-muted'));
+   }else{
+    profile.append(el('span','FICHA DA PESSOA','contrib-kicker'),el('h3',u.name),el('p',(u.login||'Conta temporária')+' · '+(u.role==='admin'?'Administrador':'Filho'),'contrib-muted'));
+    const [yw,yi]=field('Ano','number',historyYear,{min:2000,max:2100,step:1});
+    profile.append(yw,button('Consultar ano',run(async()=>{
+     if(!yi.reportValidity())return;
+     historyYear=String(yi.value);await choosePerson(selectedPerson);
     }),'contrib-secondary'));
-    const [rw,ri]=select('Perfil',roles,u.role==='admin'?'admin':'filho');row.append(rw);
-    row.append(button(u.active?'Salvar perfil':'Reativar acesso',run(async()=>{await call('admin/user',{id:u.id,role:ri.value,active:true});message.textContent='Acesso atualizado.';await load()})));
-    if(u.active)row.append(button('Suspender',run(async()=>{if(!confirm('Suspender '+u.name+'?'))return;await call('admin/user',{id:u.id,role:ri.value,active:false});await load()}),'contrib-secondary'));
-    if(u.id!=='admin'&&window.adminResetPassword)row.append(button('Redefinir senha temporária',run(async()=>{await window.adminResetPassword(u.id)}),'contrib-secondary'));
-    row.append(button('Remover usuário',run(async()=>{if(!confirm('Remover o acesso de '+u.name+' permanentemente? O histórico financeiro será preservado.'))return;await call('admin/remove',{id:u.id});message.textContent='Acesso removido.';await load()}),'contrib-secondary'));return row
-   },'people');
-   if(selectedPerson && historyData){
-    const hist=el('section','','contrib-history');hist.append(el('h3',historyData.person.name+' · Histórico'));
-    const [yw,yi]=field('Ano','number',historyYear,{min:2000,max:2100});
-    hist.append(yw,button('Consultar ano',run(async()=>{
-     historyYear=String(yi.value);historyData=await call('admin/history?id='+encodeURIComponent(selectedPerson)+'&year='+historyYear);draw();
-    })),button('Fechar histórico',()=>{selectedPerson=null;historyData=null;draw()},'contrib-secondary'));
-    const grid=el('div','','contrib-calendar'),detail=el('div','','contrib-history-detail');
-    const labels=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
-    for(let i=0;i<12;i++){
-     const m=historyYear+'-'+String(i+1).padStart(2,'0'),record=historyData.months.find(x=>x.month===m);
-     const status=record?.status||'pending';
-     const due=historyData.deadlines?.[m]||record?.deadline||{days:new Date().getTime()>new Date(m+'-'+String(historyData.dueDay||10).padStart(2,'0')+'T23:59:59').getTime()?-1:1};
-     const shown=displayStatus(status,due);
-     const b=button(labels[i]+' · '+(shown==='paid'?'Pago':shown==='review'?'Revisão':shown==='overdue'?'Vencido':'Pendente'),()=>{
-      detail.replaceChildren(el('h3',monthLabel(m)),el('p',statusText[shown]||'Pendente'));
-      if(record){
-       detail.append(el('p','Valor · R$ '+Number(record.amount).toFixed(2).replace('.',',')));
-       if(record.paid_date)detail.append(el('p','Data do pagamento informada · '+record.paid_date.split('-').reverse().join('/')));
-       if(status==='paid')detail.append(el('p',(record.confirmationSource==='statement'?'Conciliado por extrato importado · registrado em ':'Confirmação pela gestão · registrada em ')+new Date(record.updated*1000).toLocaleString('pt-BR')));
-      }
+    if(u.role!=='admin'){
+     const grid=el('div','','contrib-calendar contrib-year-calendar');
+     const labels=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+     const detail=el('div','','contrib-history-detail');
+     function showMonth(){
+      const m=historyYear+'-'+String(selectedMonth+1).padStart(2,'0');
+      const record=historyData.months.find(x=>x.month===m),due=historyData.deadlines[m];
+      const status=record?.status||'pending',shown=displayStatus(status,due);
+      detail.replaceChildren(el('h3',monthLabel(m)),el('span',statusText[shown],'contrib-badge '+shown));
+      if(record?.paid_date)detail.append(el('p','Pagamento em '+record.paid_date.split('-').reverse().join('/'),'contrib-muted'));
+      if(status==='paid'&&record?.updated)detail.append(el('p','Confirmado em '+new Date(record.updated*1000).toLocaleString('pt-BR'),'contrib-muted'));
+      const formDue=el('form','','contrib-due-editor');
+      const [dateWrap,dateInput]=field('Data de vencimento','date',due.due,{required:true,min:m+'-01',max:m+'-'+String(new Date(Number(historyYear),selectedMonth+1,0).getDate()).padStart(2,'0')});
+      const [modeWrap,modeInput]=select('Controle',[['auto','Automático pela data'],['pending','Manter pendente'],['overdue','Marcar vencido']],due.mode||'auto');
+      formDue.append(dateWrap,modeWrap,el('button','Salvar vencimento','contrib-btn'));
+      formDue.onsubmit=e=>{e.preventDefault();run(async()=>{
+       await call('admin/person-deadline',{id:selectedPerson,month:m,due:dateInput.value,mode:modeInput.value});
+       message.textContent='Vencimento individual salvo.';await load();
+      })()};
+      detail.append(formDue);
       const [dw,di]=field('Data do pagamento conferido','date',record?.paid_date||new Date().toISOString().slice(0,10));
       const [aw,ai]=field('Valor (R$)','number',record?.amount||100,{min:Number(record?.amount)===50?50:100,max:999999,step:1});
       detail.append(aw,dw,button(status==='paid'?'Desfazer confirmação':'Confirmar recebimento',run(async()=>{
        if(!confirm(status==='paid'?'Desfazer sua confirmação?':'O crédito consta no extrato bancário?'))return;
        await call('admin/payment',{id:selectedPerson,month:m,status:status==='paid'?'pending':'paid',amount:Number(ai.value),paidDate:di.value});
-       message.textContent='Histórico atualizado.';
-       historyData=await call('admin/history?id='+encodeURIComponent(selectedPerson)+'&year='+historyYear);await load();
+       message.textContent='Histórico atualizado.';await load();
       })));
-     },'contrib-month '+shown);
-     grid.append(b);
+     }
+     function drawMonths(){
+      grid.replaceChildren();
+      for(let i=0;i<12;i++){
+       const m=historyYear+'-'+String(i+1).padStart(2,'0'),record=historyData.months.find(x=>x.month===m);
+       const shown=displayStatus(record?.status||'pending',historyData.deadlines[m]);
+       const b=button(labels[i]+' · '+(shown==='paid'?'Pago':shown==='review'?'Revisão':shown==='overdue'?'Vencido':'Pendente'),()=>{selectedMonth=i;drawMonths();showMonth()},'contrib-month '+shown+(selectedMonth===i?' current':''));
+       b.setAttribute('aria-pressed',String(selectedMonth===i));grid.append(b);
+      }
+     }
+     profile.append(el('h3','Calendário anual'),grid,detail);drawMonths();showMonth();
     }
-    hist.append(grid,detail);panels.pessoas.prepend(hist);
+    const access=el('details','','contrib-access');access.append(el('summary','Gerenciar acesso'));
+    const [rw,ri]=select('Perfil',roles,u.role==='admin'?'admin':'filho');access.append(rw);
+    access.append(button(u.active?'Salvar perfil':'Reativar acesso',run(async()=>{await call('admin/user',{id:u.id,role:ri.value,active:true});message.textContent='Acesso atualizado.';await load()})));
+    if(u.active)access.append(button('Suspender',run(async()=>{if(!confirm('Suspender '+u.name+'?'))return;await call('admin/user',{id:u.id,role:ri.value,active:false});await load()}),'contrib-secondary'));
+    if(u.id!=='admin'&&window.adminResetPassword)access.append(button('Redefinir senha temporária',run(async()=>{await window.adminResetPassword(u.id)}),'contrib-secondary'));
+    access.append(button('Remover usuário',run(async()=>{if(!confirm('Remover o acesso de '+u.name+' permanentemente? O histórico financeiro será preservado.'))return;await call('admin/remove',{id:u.id});selectedPerson=null;historyData=null;message.textContent='Acesso removido.';await load()}),'contrib-secondary'));
+    profile.append(access);
    }
    const form=el('form'),[nw,ni]=field('Nome','text','',{required:true,maxLength:100}),[lw,li]=field('Usuário','text','',{required:true,minLength:3,maxLength:32}),[pw,pi]=field('Senha inicial','password','',{required:true,minLength:10,maxLength:200}),[rw,ri]=select('Perfil',roles,'filho');
    pi.autocomplete='new-password';form.append(nw,lw,pw,rw,el('button','Adicionar pessoa','contrib-btn'));

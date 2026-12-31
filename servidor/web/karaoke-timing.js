@@ -8,7 +8,7 @@
   if(!Number.isFinite(duration)||duration<=0)throw Error('Duração inválida.');
   let previous=0;
   return rows.map((row,i)=>{
-   const start=Number(times[i].start),end=Number(times[i].end),text=String(lines[i]).trim();
+   const start=times[i]?.start,end=times[i]?.end,text=String(lines[i]).trim();
    if(!text||!Number.isFinite(start)||!Number.isFinite(end)||start<previous-.001||start<0||end<=start||end>duration+.05)
     throw Error('Confira os tempos do verso '+(i+1)+'. Os versos não podem se sobrepor.');
    previous=end;

@@ -1,6 +1,6 @@
 # Histórico de versões
 
-## Em desenvolvimento
+## 0.0.82 — Revisão do editor e do player
 
 - Editor administrativo permite ouvir e ajustar o início e o fim dos versos, com validação de sobreposição.
 - Player Android e web deixam de destacar palavras quando os tempos não correspondem ao texto.

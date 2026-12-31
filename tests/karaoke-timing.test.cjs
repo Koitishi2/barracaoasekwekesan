@@ -9,4 +9,7 @@ assert.throws(()=>apply(rows,['Exu','Canto'],[{start:1,end:3.5},{start:3,end:4}]
 assert.throws(()=>apply(rows,['Exu','Canto'],[{start:1,end:2},{start:3,end:6}],5));
 assert.throws(()=>apply(rows,['Exu'],[{start:1,end:2}],5));
 assert.throws(()=>apply(rows,['Exu','Canto'],[{start:NaN,end:2},{start:3,end:4}],5));
+assert.equal(apply(rows,['Exu','Canto'],[{start:1.123,end:2.456},{start:3.001,end:4.002}],5)[0].start,1.123);
+assert.throws(()=>apply(rows,['Exu','Canto'],[{start:null,end:2},{start:3,end:4}],5));
+assert.throws(()=>apply(rows,['Exu','Canto'],[undefined,{start:3,end:4}],5));
 console.log('OK editor de tempos: preservação, alteração e limites');

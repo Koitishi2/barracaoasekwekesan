@@ -32,6 +32,8 @@ public class LocalRecordings {
     private volatile boolean recording=false;
     private volatile AudioRecord microphone;
     private volatile boolean monitoringLevel=false;
+    private volatile boolean rhythmMode=false;
+    private volatile boolean rhythmPermissionPending=false;
     private volatile AudioRecord levelMicrophone;
     private volatile boolean closed=false;
     private Model model;
@@ -84,7 +86,18 @@ public class LocalRecordings {
     }
     private void level(int peak) { JSONObject o=new JSONObject();try{o.put("type","level");o.put("percent",Math.max(0,Math.min(100,peak*100/32767)));}catch(Exception ignored){}activity.notifyRecordings(o.toString()); }
     private void trainingLevel(int percent) { JSONObject o=new JSONObject();try{o.put("type","trainingLevel");o.put("percent",Math.max(0,Math.min(100,percent)));}catch(Exception ignored){}activity.notifyRecordings(o.toString()); }
-    private void trainingStatus(String message) { JSONObject o=new JSONObject();try{o.put("type","trainingStatus");o.put("message",message);}catch(Exception ignored){}activity.notifyRecordings(o.toString()); }
+    private void rhythmEvent(String type,long time,String message) {
+        JSONObject o=new JSONObject();try{o.put("type",type);o.put("time",time);o.put("message",message);}catch(Exception ignored){}
+        activity.notifyRecordings(o.toString());
+    }
+    @JavascriptInterface public void startRhythmMonitor() {
+        activity.runOnUiThread(()->{
+            if(closed||recording||monitoringLevel||levelMicrophone!=null){rhythmEvent("rhythmError",0,"Microfone ocupado.");return;}
+            rhythmMode=true;rhythmPermissionPending=activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED;startLevelMonitor();
+        });
+    }
+    @JavascriptInterface public void stopRhythmMonitor() {rhythmMode=false;stopLevelMonitor();}
+    private void trainingStatus(String message) { if(rhythmMode)rhythmEvent("rhythmStatus",0,message); JSONObject o=new JSONObject();try{o.put("type","trainingStatus");o.put("message",message);}catch(Exception ignored){}activity.notifyRecordings(o.toString()); }
     @JavascriptInterface public void startLevelMonitor() {
         activity.runOnUiThread(new Runnable(){public void run(){
             if(closed)return;
@@ -96,6 +109,7 @@ public class LocalRecordings {
         }});
     }
     public void levelPermissionResult(boolean granted) {
+        if(rhythmPermissionPending){rhythmPermissionPending=false;if(!rhythmMode)return;}
         if(granted)startLevelCapture();else trainingStatus("Permissão do microfone negada. Você pode tentar novamente.");
     }
     private synchronized void startLevelCapture() {
@@ -111,18 +125,26 @@ public class LocalRecordings {
         }catch(Exception e){monitoringLevel=false;levelMicrophone=null;trainingStatus("Não foi possível ativar o microfone. Tente novamente.");}
     }
     private void monitorLevel(AudioRecord mic) {
-        byte[] buffer=new byte[2048];long sentAt=0;
+        byte[] buffer=new byte[2048];long sentAt=0,lastHit=0;boolean loud=false;double noise=120;
         try {
             while(monitoringLevel&&!closed){
                 int n=mic.read(buffer,0,buffer.length);if(n<=0){if(!monitoringLevel)break;continue;}
                 long sum=0;int samples=0;for(int i=0;i+1<n;i+=2){int sample=(short)((buffer[i]&255)|((buffer[i+1]&255)<<8));sum+=(long)sample*sample;samples++;}
+                if(rhythmMode&&samples>0){
+                    double rms=Math.sqrt((double)sum/samples);
+                    long t=android.os.SystemClock.elapsedRealtime();
+                    double threshold=Math.max(500,noise*3.0);
+                    if(rms>threshold&&!loud&&t-lastHit>180){loud=true;lastHit=t;rhythmEvent("rhythmHit",t,"");}
+                    if(rms<threshold*.55)loud=false;
+                    if(!loud)noise=noise*.97+Math.min(rms,threshold)*.03;
+                }
                 long now=System.currentTimeMillis();if(samples>0&&now-sentAt>=100){double rms=Math.sqrt((double)sum/samples);double db=20.0*Math.log10(Math.max(1.0,rms)/32767.0);trainingLevel((int)Math.round(Math.max(0,Math.min(100,(db+60.0)*100.0/60.0))));sentAt=now;}
             }
         }catch(Exception ignored){}
         finally{try{mic.stop();}catch(Exception ignored){}mic.release();if(levelMicrophone==mic)levelMicrophone=null;monitoringLevel=false;}
     }
     @JavascriptInterface public void stopLevelMonitor() {
-        monitoringLevel=false;AudioRecord mic=levelMicrophone;if(mic!=null)try{mic.stop();}catch(Exception ignored){}
+        rhythmMode=false;monitoringLevel=false;AudioRecord mic=levelMicrophone;if(mic!=null)try{mic.stop();}catch(Exception ignored){}
     }
     @JavascriptInterface public boolean isRecording(){return recording;}
     @JavascriptInterface public void start() {

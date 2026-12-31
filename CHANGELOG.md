@@ -1,5 +1,10 @@
 # Histórico de versões
 
+## 0.0.80 — Microfone no Android
+
+- Avaliação de ritmo usa captura nativa no Android quando o WebView não disponibiliza o microfone.
+- A captura é local e termina ao fechar a prática ou concluir a avaliação.
+
 ## 0.0.79 — Escola de estudo
 
 - Recomendações de revisão e novos pontos por progresso e tentativas.

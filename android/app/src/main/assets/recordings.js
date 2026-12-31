@@ -31,6 +31,7 @@ function showRecList(){
 }
 function statusLabel(s,engine){if(s==='ready'&&engine==='gemini-transcribe-1')return 'Gemini · revisar versos';if(s==='ready'&&engine==='vosk-local')return 'Offline · revisar versos';return ({transcribing:'Transcrevendo',ready:'Versos disponíveis',pending:'Revisão pendente'})[s]||'Pendente'}
 window.recordingEvent=e=>{
+ if(e.type?.startsWith('rhythm')){window.rhythmEvent?.(e);return}
  if(e.type==='trainingLevel'){window.toqueLevelEvent?.(e);return}
  if(e.type==='trainingStatus'){window.toqueStatusEvent?.(e);return}
  if(e.type==='level'){const meter=$('recordingLevel'),label=$('levelLabel');if(meter)meter.value=Number(e.percent)||0;if(label){const level=Number(e.percent)||0;label.textContent=level<8?'Som baixo · aproxime o aparelho':level>88?'Som alto · afaste do microfone':'Som captado'}return}

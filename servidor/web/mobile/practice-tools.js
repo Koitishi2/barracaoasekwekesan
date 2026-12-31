@@ -15,8 +15,11 @@
   const q=s=>panel.querySelector(s),verse=q('[data-verse]'),loop=q('[data-loop]'),bpm=q('[data-bpm]'),metro=q('[data-metro]'),mic=q('[data-mic]'),feedback=q('[data-feedback]');
   rows.forEach((r,i)=>{const o=document.createElement('option');o.value=i;o.textContent=(i+1)+' · '+String(r.text||'Verso').slice(0,65);verse.append(o)});
   if(!rows.length){verse.disabled=true;loop.disabled=true}
-  let segment=null,timer=null,ctx=null,stream=null,frame=0,run=0,active=false;
-  const stopMic=()=>{run++;cancelAnimationFrame(frame);stream?.getTracks().forEach(t=>t.stop());stream=null;mic.textContent='Avaliar ritmo pelo microfone'};
+  let segment=null,timer=null,ctx=null,stream=null,frame=0,run=0,nativeTimer=null,nativeHits=null;
+  const stopMic=()=>{run++;
+   if(nativeTimer!==null)clearTimeout(nativeTimer);nativeTimer=null;
+   if(nativeHits){window.Recordings?.stopRhythmMonitor?.();nativeHits=null;window.rhythmEvent=null}
+   cancelAnimationFrame(frame);stream?.getTracks().forEach(t=>t.stop());stream=null;mic.textContent='Avaliar ritmo pelo microfone'};
   const stop=()=>{if(timer!==null)clearInterval(timer);timer=null;metro.textContent='Iniciar pulso';stopMic();if(ctx){ctx.close().catch(()=>{});ctx=null}};
   const click=()=>{if(!ctx)return;const osc=ctx.createOscillator(),gain=ctx.createGain(),t=ctx.currentTime;osc.frequency.value=1100;gain.gain.setValueAtTime(.12,t);gain.gain.exponentialRampToValueAtTime(.001,t+.055);osc.connect(gain);gain.connect(ctx.destination);osc.start(t);osc.stop(t+.06)};
   const startMetro=async()=>{const Audio=window.AudioContext||window.webkitAudioContext;if(!Audio)throw Error('Áudio indisponível.');if(!ctx)ctx=new Audio();await ctx.resume();if(timer!==null)clearInterval(timer);click();timer=setInterval(click,60000/Number(bpm.value));metro.textContent='Parar pulso'};
@@ -27,7 +30,22 @@
    segment=[+r.start,+r.end];player.currentTime=segment[0];loop.textContent='Parar repetição';try{await player.play()}catch(_){segment=null;loop.textContent='Repetir verso'}};
   const time=()=>{if(segment&&player.currentTime>=segment[1])player.currentTime=segment[0]};
   player.addEventListener('timeupdate',time);
-  mic.onclick=async()=>{if(stream){stopMic();feedback.textContent='Avaliação interrompida.';return}
+  mic.onclick=async()=>{
+   if(nativeHits){stopMic();feedback.textContent='Avaliação interrompida.';return}
+   if(window.Recordings?.startRhythmMonitor){
+    nativeHits=[];mic.textContent='Parar avaliação';
+    feedback.textContent='Faça pelo menos 4 sons no ritmo. Use fones para evitar captar o pulso.';
+    const finish=()=>{const score=intervalScore(nativeHits||[],60000/Number(bpm.value));stopMic();
+     feedback.textContent=score===null?'Poucos sons detectados. Tente novamente.':'Regularidade do pulso: '+score+'%. Avaliação aproximada de ritmo.'};
+    window.rhythmEvent=e=>{
+     if(e.type==='rhythmHit'&&nativeHits){nativeHits.push(Number(e.time));if(nativeHits.length>=8)finish()}
+     else if(e.type==='rhythmError'||(e.type==='rhythmStatus'&&/negada|não foi possível|indisponível|pare a grava/i.test(e.message||''))){
+      const message=e.message;stopMic();feedback.textContent=message;
+     }
+    };
+    nativeTimer=setTimeout(finish,15000);window.Recordings.startRhythmMonitor();return;
+   }
+   if(stream){stopMic();feedback.textContent='Avaliação interrompida.';return}
    if(!navigator.mediaDevices?.getUserMedia){feedback.textContent='Microfone indisponível neste navegador.';return}
    const id=++run;
    try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});if(id!==run||!panel.isConnected){stopMic();return}

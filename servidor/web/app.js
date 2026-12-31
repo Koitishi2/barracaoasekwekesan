@@ -102,21 +102,27 @@ async function refresh(){
 }
 
 function createReviewPlayer(songId){
- const box=text('div','','review-player'),audio=document.createElement('audio'),stage=text('div','','karaoke'),label=text('small','Carregando letra ao reproduzir…','muted'),line=text('p','','lyrics');
+ const box=text('div','','review-player'),audio=document.createElement('audio'),stage=text('div','','karaoke'),label=text('small','Preparando letra…','muted'),line=text('p','','lyrics');
  audio.controls=true;audio.preload='none';audio.src='/api/songs/'+songId+'/audio?format=aac';
  audio.addEventListener('error',()=>{if(audio.src.includes('format=aac'))audio.src='/api/songs/'+songId+'/audio'});
- const mode=text('p','Versão publicada','muted');stage.append(mode,label,line);box.append(stage,audio);
+ const mode=text('p','Versão publicada','muted'),retry=text('button','Tentar carregar letra novamente');retry.type='button';retry.hidden=true;stage.append(mode,label,line,retry);box.append(stage,audio);
  let original=[],rows=[],frame=0,last=-2,loaded=false,loading=null;
  const choices=text('div','','timing-controls');choices.hidden=true;box.append(choices);
- function render(){const t=audio.currentTime,index=rows.findIndex(r=>t>=r.start&&t<r.end);
+ function render(){if(!rows.length)return;const t=audio.currentTime,index=rows.findIndex(r=>t>=r.start&&t<r.end);
+  if(index<0&&audio.paused&&t===0){last=-2;label.textContent='Prévia · verso 1 de '+rows.length;line.textContent=rows[0].text;return}
   if(index!==last){last=index;line.replaceChildren();label.textContent=index>=0?'Verso '+(index+1)+' de '+rows.length:'Intervalo';
    if(index<0)line.textContent='♪';else if(rows[index].words?.length)rows[index].words.forEach(w=>line.append(text('span',w.word+' ')));else line.textContent=rows[index].text;}
   if(index>=0&&rows[index].words?.length)[...line.children].forEach((el,i)=>{const w=rows[index].words[i];el.classList.toggle('current',t>=w.start&&t<w.end)});
   if(!audio.paused)frame=requestAnimationFrame(render);
  }
  function show(next){rows=next||[];last=-2;cancelAnimationFrame(frame);render()}
- async function load(){if(loaded)return;if(!loading)loading=api('/api/songs/'+songId).then(r=>r.json()).then(meta=>{original=meta.rows||[];loaded=true;show(original)}).catch(()=>{label.textContent='Falha ao carregar a letra.';loading=null;throw Error('Falha ao carregar a letra.')});return loading}
- audio.addEventListener('play',()=>{load().then(()=>{cancelAnimationFrame(frame);render()}).catch(()=>audio.pause())});
+ async function load(){if(loaded)return;if(!loading){const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);label.textContent='Carregando letra…';retry.hidden=true;
+  loading=api('/api/songs/'+songId,{signal:controller.signal}).then(r=>r.json()).then(meta=>{original=Array.isArray(meta.rows)?meta.rows:[];loaded=true;
+   if(original.length)show(original);else{label.textContent='Sem letra cadastrada';line.textContent='Use Revisar texto e tempos para criar uma prévia.'}
+  }).catch(()=>{label.textContent='Não foi possível carregar a letra.';retry.hidden=false;loading=null;throw Error('Falha ao carregar a letra.')}).finally(()=>clearTimeout(timer));}return loading}
+ retry.onclick=()=>load().catch(()=>{});
+ if(typeof IntersectionObserver!=='undefined'){const observer=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting)){observer.disconnect();audio.preload='metadata';load().catch(()=>{})}},{rootMargin:'150px'});observer.observe(box)}else load().catch(()=>{});
+ audio.addEventListener('play',()=>{load().then(()=>{cancelAnimationFrame(frame);render()}).catch(()=>{})});
  audio.addEventListener('pause',()=>cancelAnimationFrame(frame));audio.addEventListener('seeked',()=>{cancelAnimationFrame(frame);render()});
  function preview(next){choices.hidden=false;choices.replaceChildren();
   for(const [name,data] of [['Comparar versão atual',original],['Ouvir prévia nova',next]]){const b=text('button',name);b.type='button';b.onclick=()=>{mode.textContent=data===original?'Versão publicada':'Prévia · ainda não salva';show(data)};choices.append(b)}

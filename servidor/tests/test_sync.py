@@ -218,6 +218,23 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(self.call("/api/admin/reviews/"+sid,"PATCH",self.admin,headers={"If-Match":"1"})[0],200)
         self.assertNotIn(sid,[r["id"] for r in json.loads(self.call("/api/admin/reviews",token=self.admin)[2])["reviews"]])
 
+    def test_sync_lyrics_is_preview_and_rejects_mismatch(self):
+        sid=__import__('uuid').uuid4().hex;sha='a'*64
+        meta={'title':'Teste sync','singer':'Voz','category':'Exu','duration':1,'rows':[{'start':0,'end':1,'text':'Exu chegou','words':[]}]}
+        with server.connect(self.root) as db:
+            db.execute('INSERT INTO songs(id,metadata,sha256,revision,updated,owner) VALUES(?,?,?,?,?,?)',(sid,json.dumps(meta),sha,1,1,'admin'))
+        (self.root/'audio'/(sha+'.wav')).write_bytes(audio())
+        path='/api/songs/'+sid+'/sync-lyrics';headers={'If-Match':'1'}
+        self.assertEqual(self.call(path,'POST',self.member('Sincronizador')['token'],headers=headers)[0],403)
+        self.assertEqual(self.call(path,'POST',self.admin,headers={'If-Match':'0'})[0],409)
+        words=[{'word':'Exu','start':0.1,'end':0.4},{'word':'chegou','start':0.5,'end':0.9}]
+        with patch.object(server,'transcribe_audio',return_value=([{'words':words}],'Exu chegou','test')):
+            code,_,body=self.call(path,'POST',self.admin,headers=headers)
+        self.assertEqual(code,200);self.assertEqual(json.loads(body)['rows'][0]['text'],'Exu chegou')
+        with patch.object(server,'transcribe_audio',return_value=([{'words':[]}],'','test')):
+            self.assertEqual(self.call(path,'POST',self.admin,headers=headers)[0],422)
+        self.assertEqual(json.loads(self.call('/api/songs/'+sid)[2])['revision'],1)
+
     def test_public_account_registration_and_login(self):
         code,_,body=self.call("/api/register","POST",data=json.dumps({"name":"Conta Teste","login":"conta.teste","password":"senha-de-teste-123"}).encode())
         self.assertEqual(code,201);created=json.loads(body);self.assertTrue(created["token"])

@@ -159,7 +159,7 @@ function createTimingEditor(songId,initialRows,duration,sharedAudio){
  return {box,reset,values:()=>{store();return times},stop:()=>{audio.pause();if(!sharedAudio){audio.removeAttribute('src');audio.load()}}};
 }
 
-async function editSong(song,card){
+async function editSong(song,card,syncPreview=null){
  if(card.querySelector('.song-edit'))return;
  try{
   const meta=await (await api('/api/songs/'+song.id)).json(),form=document.createElement('form');form.className='song-edit';
@@ -173,6 +173,7 @@ async function editSong(song,card){
   lyricsLabel.append(lyrics,lyricsHelp);form.append(lyricsLabel);
   if(card.reviewPlayer)await card.reviewPlayer.load();
   const timingEditor=createTimingEditor(song.id,oldRows,Number(meta.duration),card.reviewPlayer?.audio);form.append(timingEditor.box);
+  if(syncPreview?.rows?.length){oldRows=syncPreview.rows;lyrics.value=oldRows.map(r=>r.text).join('\n');timingEditor.reset(oldRows);card.reviewPlayer?.preview(oldRows);lyricsHelp.textContent='Tempos recalculados com '+syncPreview.engine+'. Confira no player antes de salvar.'}
   const noteLabel=document.createElement('label');noteLabel.textContent='Texto complementar';const notes=document.createElement('textarea');notes.value=meta.notes||'';notes.maxLength=30000;notes.rows=5;noteLabel.append(notes);form.append(noteLabel);
   const save=text('button','Salvar alterações'),cancel=text('button','Cancelar'),transcribe=text('button','Transcrever áudio com a IA principal');save.type='submit';cancel.type='button';cancel.onclick=()=>{timingEditor.stop();card.reviewPlayer?.clearPreview();form.remove()};transcribe.type='button';transcribe.onclick=async()=>{transcribe.disabled=true;transcribe.textContent='Transcrevendo para revisão…';try{const response=await api('/api/songs/'+song.id+'/transcribe',{method:'POST',headers:{'If-Match':String(meta.revision)}});const preview=await response.json();if(!Array.isArray(preview.rows)||!preview.rows.length)throw Error('A transcrição veio vazia.');oldRows=preview.rows;card.reviewPlayer?.preview(oldRows);timingEditor.reset(oldRows);lyrics.value=oldRows.map(r=>r.text).join('\n');lyrics.disabled=false;lyricsHelp.textContent='Prévia '+(preview.engine||'automática')+'. Compare no player e confira os versos antes de salvar. A versão publicada continua intacta.';transcribe.textContent='Gerar outra prévia'}catch(err){error(err);transcribe.textContent='Transcrever áudio com a IA principal'}finally{transcribe.disabled=false}};if(card.reviewPlayer){
    const previewEdit=text('button','Pré-visualizar ajustes');previewEdit.type='button';
@@ -249,8 +250,15 @@ async function loadReviewQueue(){
    const card=text('article','','suggestion-card');card.append(text('h3',r.title),text('p','Enviado por '+(r.uploader||'Não identificado'),'muted'),text('p','Recebido em '+new Date(r.created*1000).toLocaleString('pt-BR'),'muted'));
    const player=createReviewPlayer(r.id);card.reviewPlayer=player;card.append(player.box);
    const edit=text('button','Revisar texto e tempos');edit.type='button';edit.onclick=()=>editSong(r,card);
+   const sync=text('button','Sincronizar letra com áudio');sync.type='button';sync.onclick=async()=>{
+    if(card.querySelector('.song-edit')){error(Error('Salve ou cancele a edição antes de sincronizar.'));return}
+    sync.disabled=true;sync.textContent='Sincronizando…';try{
+     const response=await api('/api/songs/'+r.id+'/sync-lyrics',{method:'POST',headers:{'If-Match':String(r.revision)}});
+     const preview=await response.json();await editSong(r,card,preview);
+    }catch(e){error(e)}finally{sync.disabled=false;sync.textContent='Sincronizar letra com áudio'}
+   };
    const approve=text('button','Confirmar revisão');approve.type='button';approve.onclick=async()=>{if(card.querySelector('.song-edit')){error(Error('Salve ou cancele a edição antes de confirmar.'));return}if(!confirm('Confirmar que o texto e os tempos foram conferidos com o áudio?'))return;try{await api('/api/admin/reviews/'+r.id,{method:'PATCH',headers:{'If-Match':String(r.revision)}});await loadReviewQueue()}catch(e){error(e);await loadReviewQueue()}};
-   card.append(edit,approve);box.append(card);
+   card.append(edit,sync,approve);box.append(card);
   }
  }catch(e){if($('reviewStatus'))$('reviewStatus').textContent=e.message}
 }

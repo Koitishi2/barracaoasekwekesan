@@ -737,6 +737,26 @@ class Handler(BaseHTTPRequestHandler):
                 data=json.loads(self.read_exact(self.length(4096)))
                 save_transcription_keys(self.server.root,data)
                 return self.reply(200,transcription_status(self.server.root))
+            song_sync=re.fullmatch(r'/api/songs/([a-f0-9]{32})/sync-lyrics',path)
+            if song_sync:
+                if not TRANSCRIPTIONS.acquire(blocking=False):return self.reply(503,{'error':'Transcrição ocupada. Tente novamente.'})
+                try:
+                    with connect(self.server.root) as db:
+                        row=db.execute('SELECT metadata,revision,sha256 FROM songs WHERE id=? AND active=1',(song_sync[1],)).fetchone()
+                    if not row:return self.reply(404,{'error':'Canto não encontrado.'})
+                    if self.headers.get('If-Match')!=str(row['revision']):return self.reply(409,{'error':'Canto alterado. Atualize a revisão.'})
+                    meta=json.loads(row['metadata']);lines=[r['text'] for r in meta.get('rows',[]) if r.get('text','').strip()]
+                    if not lines:return self.reply(400,{'error':'Cadastre a letra antes de sincronizar.'})
+                    audio_path=self.server.root/'audio'/(row['sha256']+'.wav')
+                    if not audio_path.is_file():return self.reply(404,{'error':'Áudio original não encontrado.'})
+                    duration=float(meta.get('duration',0));generated,_,engine=transcribe_audio(self.server.root,audio_path.read_bytes(),duration)
+                    words=[w for verse in generated for w in verse.get('words',[])]
+                    aligned=transcription_quality.align_transcript(lines,duration,words)
+                    if not aligned or any(not r.get('words') for r in aligned):
+                        return self.reply(422,{'error':'O áudio reconhecido diverge da letra. Revise o texto antes de sincronizar.'})
+                    return self.reply(200,{'rows':aligned,'engine':engine,'timing':transcription_quality.timing_mode(aligned)})
+                except (ValueError,RuntimeError) as e:return self.reply(503,{'error':str(e)})
+                finally:TRANSCRIPTIONS.release()
             song_transcribe=re.fullmatch(r"/api/songs/([a-f0-9]{32})/transcribe",path)
             if song_transcribe:
                 song_id=song_transcribe[1]

@@ -1,5 +1,11 @@
 # Histórico de versões
 
+## 0.0.74 — Revisão das cores nas telas
+
+- Auditadas as telas principais e abas de aprendizagem, calendário e mensalidade.
+- Corrigidos os tons antigos na ajuda de instalação web e na cor do aplicativo instalável.
+- Fundo da arte do cabeçalho recebe tratamento roxo, preservando os detalhes luminosos.
+
 ## 0.0.73 — Paleta roxa
 
 - Substituídas as superfícies verdes herdadas por tons roxos no aplicativo e na web.

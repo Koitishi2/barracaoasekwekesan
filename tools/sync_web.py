@@ -6,7 +6,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ANDROID = ROOT / "android/app/src/main/assets"
 WEB = ROOT / "servidor/web/mobile"
 GRADLE = ROOT / "android/app/build.gradle"
-WEB_REVISION = "roxo10"
+WEB_REVISION = "roxo11"
 SHARED = (
     "abertura.mp4", "alignment.js", "app.js", "arte.jpg", "auth-gate.css",
     "auth-gate.js", "calendar.js", "contributions-adapter.js", "contributions-ui.js",
@@ -52,14 +52,14 @@ def outputs():
         out[file] = data
     html = (ANDROID / "index.html").read_text(encoding="utf-8")
     html = html.replace('<script src="toques-ui.js"></script>', "")
-    html = replace_once(html, "</head>", '<meta name="theme-color" content="#071a12"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Asé Kwe Kesan"><link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png"><link rel="manifest" href="app.webmanifest"><link rel="stylesheet" href="pwa.css"></head>')
+    html = replace_once(html, "</head>", '<meta name="theme-color" content="#201323"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Asé Kwe Kesan"><link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png"><link rel="manifest" href="app.webmanifest"><link rel="stylesheet" href="pwa.css"></head>')
     html = replace_once(html, '<div class="account-indicator"', '<button id="pwaInstall" class="pwa-install-btn" type="button">Adicionar à tela inicial</button><a id="androidApkDownload" class="android-apk-download" href="/" hidden>Baixar APK para Android</a><div class="account-indicator"')
     help_html = (ROOT / "tools/templates/pwa-install-help.html").read_text(encoding="utf-8")
     html = replace_once(html, '<main id="main">', help_html + '\n<main id="main">')
     html = replace_once(html, '<script src="intro.js">', '<script src="portable-backup.js"></script><script src="browser-bridge.js"></script><script src="web-version.js"></script><script src="intro.js">')
     html = replace_once(html, '<script src="update-notice.js">', '<script src="web-updates.js"></script><script src="pwa.js"></script><script src="update-notice.js">')
     html = re.sub(r'((?:src|href)=")([^"]+\.(?:js|css))(")', lambda m: m[1]+m[2]+"?v="+str(code)+"-"+WEB_REVISION+m[3], html)
-    asset_revisions = {"pwa.css": "install2", "pwa.js": "install2", "recovery-ui.js": "phone2"}
+    asset_revisions = {"pwa.css": "roxo3", "pwa.js": "install2", "recovery-ui.js": "phone2"}
     for asset, revision in asset_revisions.items():
         html = html.replace(asset + "?v=" + str(code) + "-" + WEB_REVISION,
                             asset + "?v=" + str(code) + "-" + revision)

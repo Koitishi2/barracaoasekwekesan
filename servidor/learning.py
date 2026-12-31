@@ -28,7 +28,10 @@ def learning_groups(songs):
             (group["songs"] if len(group["songs"]) < 2 else group["more"]).append(song)
             seen.add(song["id"])
     return groups
+PRECEITOS = ("vestimenta","alimentacao","intimidade","pensamentos","palavras","atitudes","ambientes","higiene","emocoes","espiritual")
 BADGES = (
+    ("preceitos-first", "Primeira leitura", "Conclua seu primeiro tema de preceitos.", "preceito", 1),
+    ("preceitos-10", "Guardião dos Preceitos", "Conclua os 10 temas de preceitos.", "preceito", 10),
     ("first", "Primeiro ponto", "Aprenda seu primeiro ponto.", "learn", 1),
     ("three", "Memória em treino", "Aprenda 3 pontos diferentes.", "learn", 3),
     ("five", "Repertório", "Aprenda 5 pontos diferentes.", "learn", 5),
@@ -45,6 +48,9 @@ def initialize(db):
       user_id TEXT NOT NULL REFERENCES users(id), kind TEXT NOT NULL,
       ref TEXT NOT NULL, day TEXT NOT NULL, week TEXT NOT NULL, xp INTEGER NOT NULL,
       created INTEGER NOT NULL, PRIMARY KEY(user_id,kind,ref));
+    CREATE TABLE IF NOT EXISTS preceito_sessions(
+      token TEXT PRIMARY KEY, user_id TEXT NOT NULL, chapter TEXT NOT NULL, started INTEGER NOT NULL);
+    CREATE INDEX IF NOT EXISTS preceito_owner ON preceito_sessions(user_id,chapter);
     CREATE TABLE IF NOT EXISTS learning_progress(
       user_id TEXT NOT NULL REFERENCES users(id), song_id TEXT NOT NULL REFERENCES songs(id),
       passes INTEGER NOT NULL, due TEXT NOT NULL, PRIMARY KEY(user_id,song_id));
@@ -109,7 +115,7 @@ def stats(db, uid):
             "earned":peak>=target,"value":min(peak,target),"target":target})
     xp=db.execute("SELECT coalesce(sum(xp),0) FROM learning_events WHERE user_id=?",(uid,)).fetchone()[0]+listen["listenXp"]
     weekly_xp=db.execute("SELECT coalesce(sum(xp),0) FROM learning_events WHERE user_id=? AND week=?",(uid,week)).fetchone()[0]+listen["weeklyListenXp"]
-    return {**listen,"weeklyXp":weekly_xp,"xp":xp,"level":1+xp//100,"learned":counts.get("learn",0),"recorded":counts.get("record",0),"weekly":weekly,"badges":badges}
+    return {**listen,"weeklyXp":weekly_xp,"xp":xp,"level":1+xp//100,"preceitosRead":counts.get("preceito",0),"learned":counts.get("learn",0),"recorded":counts.get("record",0),"weekly":weekly,"badges":badges}
 
 def recommendations(db, uid, songs, progress, day):
     """Due reviews first, then recent mistakes, then new points from unstudied groups."""
@@ -159,6 +165,34 @@ def handle(h, method, path, connect):
                 if 200<=status<300:db.commit()
                 else:db.rollback()
                 return h.reply(status,body)
+            def preceitos_reply(xp=0):
+                ids=[r[0] for r in db.execute("SELECT ref FROM learning_events WHERE user_id=? AND kind='preceito'",(uid,))]
+                return committed_reply(200,{"read":ids,"xpAwarded":xp,"stats":stats(db,uid)})
+            if method=="GET" and path=="/api/learning/preceitos":
+                return preceitos_reply()
+            if method=="POST" and path=="/api/learning/preceitos/start":
+                chapter=data.get("chapter")
+                if chapter not in PRECEITOS:raise ValueError("Tema inválido.")
+                now=int(time.time())
+                db.execute("BEGIN IMMEDIATE")
+                db.execute("DELETE FROM preceito_sessions WHERE started<?",(now-3600,))
+                row=db.execute("SELECT token FROM preceito_sessions WHERE user_id=? AND chapter=?",(uid,chapter)).fetchone()
+                token=row["token"] if row else secrets.token_urlsafe(32)
+                if not row:db.execute("INSERT INTO preceito_sessions VALUES(?,?,?,?)",(token,uid,chapter,now))
+                return committed_reply(200,{"token":token})
+            if method=="POST" and path=="/api/learning/preceitos/complete":
+                chapter=data.get("chapter");token=data.get("token")
+                if chapter not in PRECEITOS or not isinstance(token,str) or len(token)>100:raise ValueError("Leitura inválida.")
+                db.execute("BEGIN IMMEDIATE")
+                if db.execute("SELECT 1 FROM learning_events WHERE user_id=? AND kind='preceito' AND ref=?",(uid,chapter)).fetchone():
+                    return preceitos_reply()
+                row=db.execute("SELECT started FROM preceito_sessions WHERE token=? AND user_id=? AND chapter=?",(token,uid,chapter)).fetchone()
+                now=int(time.time())
+                if not row or now-row["started"]>3600:return committed_reply(409,{"error":"Leitura expirada. Abra o tema novamente."})
+                if now-row["started"]<12:return committed_reply(409,{"error":"Aguarde o tempo de leitura e tente novamente."})
+                awarded=5 if add_event(db,uid,"preceito",chapter,5) else 0
+                db.execute("DELETE FROM preceito_sessions WHERE user_id=? AND chapter=?",(uid,chapter))
+                return preceitos_reply(awarded)
             if path=="/api/learning/playlists":
                 available={s["id"]:s for s in catalog(db)}
                 def unpack(row):
@@ -216,7 +250,7 @@ def handle(h, method, path, connect):
                     s["unlocked"]=True
                     s["stage"]=1+i//2
                 ranks=[public_profile(db,r) for r in db.execute("SELECT id,name FROM users WHERE active=1 AND login IS NOT NULL AND role!='temporary' AND id!='admin'")]
-                ranks=sorted((r for r in ranks if (r["weekly"]>0 or r["weeklyListens"]>0)),key=lambda r:(-r["weeklyXp"],-r["weekly"],-r["weeklyListens"],r["name"].casefold()))[:20]
+                ranks=sorted((r for r in ranks if (r["weeklyXp"]>0 or r["weekly"]>0 or r["weeklyListens"]>0)),key=lambda r:(-r["weeklyXp"],-r["weekly"],-r["weeklyListens"],r["name"].casefold()))[:20]
                 return committed_reply(200,{"songs":selected,"groups":groups,"stats":stats(db,uid),"ranking":ranks,"role":user["role"],"week":week,"recommendations":recommendations(db,uid,selected,progress,day)})
             if method=="GET" and path=="/api/learning/profile":
                 target=parse_qs(urlsplit(h.path).query).get("id",[""])[0]

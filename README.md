@@ -2,7 +2,22 @@
 
 Aplicativo Android e versão web instalável para aprender pontos, compartilhar gravações e acompanhar a mensalidade do barracão.
 
-## Versão 0.0.84
+## Versão 0.0.87
+
+- Preceitos abre os temas e animações mesmo quando o servidor ainda não oferece o registro de XP. O aplicativo informa quando a confirmação está indisponível.
+
+### Versão 0.0.86
+
+- Animações visíveis em Preceitos com livro flutuante, brilho, entrada dos cartões e celebração ao concluir. Respeita a preferência de movimento reduzido.
+
+### Versão 0.0.85
+
+- Aba **Preceitos** com 10 temas de leitura guiada e animações adaptadas à preferência de movimento reduzido. Cada tema concluído rende 5 XP uma única vez. A primeira leitura e a conclusão dos 10 temas liberam insígnias no perfil. O conteúdo ressalta as orientações específicas de cada casa.
+- Android e aplicativo web usam os mesmos arquivos de interface. O servidor registra as leituras e valida o tempo mínimo antes de conceder XP.
+
+### Histórico anterior
+
+#### Versão 0.0.84
 
 - [Baixar APK Android](https://github.com/Koitishi2/barracaoasekwekesan/releases/latest)
 - [Abrir site e painel](https://cantos.umaamigaarquiteta.cloud/)

@@ -8,12 +8,13 @@ const paths={
  music:'<path d="M9 18V5l12-2v13M9 9l12-2"/><ellipse cx="6" cy="19" rx="3" ry="2"/><ellipse cx="18" cy="17" rx="3" ry="2"/>',
  drum:'<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="m4 5 3 15q5 3 10 0l3-15M6 9l11 11M18 9 7 20"/>',
  calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 2v6m10-6v6M3 11h18"/>',
+ candle:'<path d="M8 13h8v9H8zM12 11c-5-3 1-6 1-9 4 4 5 7-1 9z"/>',
  book:'<path d="M12 6q-5-4-10-2v14q5-2 10 3 5-5 10-3V4q-5-2-10 2zm0 0v15"/>',
  external:'<path d="M13 5h6v6m0-6-9 9M5 8v11h11"/>',
  update:'<path d="M12 3v12m-5-5 5 5 5-5M5 20h14"/>'
 };
 const ico=n=>'<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">'+paths[n]+'</svg>';
-const navs=[['home','Início','home'],['learning','Aprender','book'],['recordings','Gravar','mic'],['more','Mais','update']];
+const navs=[['home','Início','home'],['learning','Aprender','book'],['preceitos','Preceitos','candle'],['recordings','Gravar','mic'],['more','Mais','update']];
 let page='home',section='',query='',songQueue=[],songIndex=-1,activeCantoRows=[],authPending=false;
 function refreshAccountIndicator(){const bar=$('accountIndicator');if(!bar||!window.CloudSync)return;const active=CloudSync.configured();bar.hidden=!active;if(active)$('accountLabel').textContent=CloudSync.accountName()||'Conta'}
  const navRoot=$('nav');
@@ -39,6 +40,7 @@ function go(p,preserveIntro=false){
   try{audio.pause();document.querySelectorAll('audio').forEach(a=>a.pause())}catch(e){console.warn('Não foi possível parar o áudio',e)}
  if(p==='home')home();
  else if(p==='learning'){window.learningScreen?.(main);if(window.CloudSync?.configured())window.CloudSync.sync();}
+ else if(p==='preceitos')window.PreceptosScreen?.(main);
  else if(p==='more')window.learningMore?.(main);
  else if(p==='recordings'||p==='local')window.recordingsScreen?.();
  else if(p==='songs')songs();

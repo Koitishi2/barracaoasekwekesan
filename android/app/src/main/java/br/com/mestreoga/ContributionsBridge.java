@@ -47,6 +47,8 @@ public final class ContributionsBridge {
     @JavascriptInterface public boolean openBank(String bank){
         String pkg;
         if("nubank".equals(bank))pkg="com.nu.production";
+        else if("picpay".equals(bank))pkg="com.picpay";
+        else if("inter".equals(bank))pkg="br.com.intermedium";
         else if("bb".equals(bank))pkg="br.com.bb.android";
         else if("caixa".equals(bank))pkg="br.gov.caixa.superapp";
         else if("itau".equals(bank))pkg="com.itau";

@@ -110,7 +110,7 @@
     const box=el('div','','contrib-pix'),qr=el('div','','contrib-qr');
     let payload=state.pix.payloads[String(amount)]||null;
     const picker=el('div','','contrib-bank-picker');picker.hidden=true;
-    const banks=[['nubank','Nubank'],['bb','Banco do Brasil'],['caixa','Caixa'],['itau','Itaú'],['bradesco','Bradesco'],['santander','Santander'],['other','Outro banco']];
+    const banks=[['nubank','Nubank'],['picpay','PicPay'],['inter','Inter'],['bb','Banco do Brasil'],['caixa','Caixa'],['itau','Itaú'],['bradesco','Bradesco'],['santander','Santander'],['other','Outro banco']];
     const [bankField,bank]=select('Banco para pagar',banks,'nubank');
     const copyPix=async()=>{
      if(!payload)throw Error('Aguarde a geração do Pix.');

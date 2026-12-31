@@ -26,6 +26,13 @@ async function test(file,native){
  assert.deepEqual(copied,['PIX-TEST']);
  assert.ok(calls.some(([p])=>p.endsWith('/intent')));
  assert.deepEqual(opened,native?['nubank']:[]);
+ const bank=all(root).find(e=>e.tag==='select'&&e.children.some(o=>o.value==='picpay'));
+ assert.ok(bank);
+ for(const id of ['picpay','inter']){
+  bank.value=id;await find('Copiar Pix e abrir banco').onclick();
+  if(native)assert.equal(opened.at(-1),id);
+ }
+
 }
 (async()=>{for(const file of ['android/app/src/main/assets/contributions-ui.js','servidor/web/contributions-ui.js'])for(const native of [false,true])await test(file,native);console.log('Pix: seleção, cópia, intenção e abertura simulada OK')})().catch(e=>{console.error(e);process.exitCode=1});
 

@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## 0.0.77 — Novos bancos no Pix
+
+- PicPay e Inter disponíveis na seleção de banco para Android e web.
+
 ## 0.0.76 — Pix e leitura de comprovantes
 
 - Seleção de banco com cópia do Pix e abertura do aplicativo Android instalado.

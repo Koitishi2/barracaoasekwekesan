@@ -1,5 +1,12 @@
 # Histórico de versões
 
+## 0.0.84 — Correção de login e destaque do karaokê
+
+- Login Android separado da fila de sincronização.
+- Limite de tentativas isolado por conta, com limite geral preservado.
+- Destaque dourado do verso quando não há tempos confiáveis por palavra.
+- APK completo com transcrição offline restaurada.
+
 ## 0.0.83 — Microfone e otimização local
 
 - Corrigido o ciclo de permissão do monitor de microfone no Android.

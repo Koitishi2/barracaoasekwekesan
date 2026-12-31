@@ -279,12 +279,14 @@
     } catch (error) { cloud('error', error.message || 'Falha na sincronização.'); }
   }
   async function authenticate(login, password, name, register) {
+    const controller=new AbortController(), timeout=setTimeout(()=>controller.abort(),30000);
     try {
-      const response = await fetch(API + (register ? '/api/register' : '/api/login'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ login: String(login || '').trim().toLowerCase(), password: String(password || ''), ...(register ? { name: String(name || '').trim() } : {}) }), cache: 'no-store' });
-      const account = await response.json().catch(() => ({})); if (!response.ok) throw new Error(account.error || 'Não foi possível entrar.');
+      const response = await fetch(API + (register ? '/api/register' : '/api/login'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ login: String(login || '').trim().toLowerCase(), password: String(password || ''), ...(register ? { name: String(name || '').trim() } : {}) }), cache: 'no-store', signal:controller.signal });
+      const account = await response.json().catch(() => ({})); if (!response.ok || !account.token) throw new Error(account.error || 'Não foi possível entrar.');
       token = account.token; accountName = account.name || login; localStorage.setItem(SESSION_KEY, JSON.stringify({ token, name: accountName, verifiedAt: Date.now() }));
       cloud('authenticated', 'Logado com sucesso como '+accountName+'.'); await sync();
-    } catch (error) { cloud('error', error.message || 'Não foi possível entrar.'); }
+    } catch (error) { cloud('error', error.name==='AbortError'?'O servidor demorou para responder. Tente novamente.':error.message || 'Não foi possível entrar.'); }
+    finally { clearTimeout(timeout); }
   }
   function logout() { token = ''; accountName = ''; localStorage.removeItem(SESSION_KEY); cloud('loggedOut', 'Sessão encerrada neste aparelho.'); }
 

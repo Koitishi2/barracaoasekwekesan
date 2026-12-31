@@ -676,9 +676,16 @@ class Handler(BaseHTTPRequestHandler):
                 if path=="/api/register" and login==(os.environ.get("ASE_ADMIN_LOGIN") or "admin").lower():return self.reply(409,{"error":"Esse nome de usuário está reservado."})
                 address=self.client_address[0];now=int(time.time())
                 with AUTH_LOCK:
-                    recent=[t for t in AUTH_ATTEMPTS.get(address,[]) if t>now-900]
-                    if len(recent)>=8:return self.reply(429,{"error":"Muitas tentativas. Aguarde alguns minutos e tente novamente."})
-                    AUTH_ATTEMPTS[address]=recent+[now]
+                    # A conexão pode vir do mesmo proxy para todos os usuários.
+                    account_key=(address,login); proxy_key=(address,"")
+                    recent=[t for t in AUTH_ATTEMPTS.get(account_key,[]) if t>now-900]
+                    total=[t for t in AUTH_ATTEMPTS.get(proxy_key,[]) if t>now-900]
+                    if len(recent)>=8 or len(total)>=120:return self.reply(429,{"error":"Muitas tentativas. Aguarde alguns minutos e tente novamente."})
+                    AUTH_ATTEMPTS[account_key]=recent+[now]
+                    AUTH_ATTEMPTS[proxy_key]=total+[now]
+                    if len(AUTH_ATTEMPTS)>4096:
+                        for key in list(AUTH_ATTEMPTS):
+                            if not any(t>now-900 for t in AUTH_ATTEMPTS[key]): del AUTH_ATTEMPTS[key]
                 with connect(self.server.root) as db:
                     row=db.execute("SELECT id,name,role,password_salt,password_hash FROM users WHERE login=? AND active=1",(login,)).fetchone()
                     if path=="/api/register":
@@ -693,7 +700,7 @@ class Handler(BaseHTTPRequestHandler):
                         if not hmac.compare_digest(candidate,row["password_hash"]): return self.reply(401,{"error":"Usuário ou senha incorretos."})
                     token=secrets.token_urlsafe(36)
                     db.execute("INSERT INTO sessions(token_hash,user_id,expires) VALUES (?,?,?)",(digest(token),row["id"],now+90*24*60*60))
-                with AUTH_LOCK: AUTH_ATTEMPTS.pop(address,None)
+                with AUTH_LOCK: AUTH_ATTEMPTS.pop(account_key,None)
                 return self.reply(201 if path=="/api/register" else 200,{"id":row["id"],"name":row["name"],"role":row["role"],"token":token,"expiresIn":90*24*60*60})
             except (ValueError,TypeError,json.JSONDecodeError) as e:
                 return self.reply(400,{"error":str(e)})

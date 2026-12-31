@@ -1,0 +1,211 @@
+[
+  {
+    "id": "40ef80e815c46310f09159a94ab2b7d5",
+    "title": "Sequência de pontos de Exu e cemitério",
+    "revision": 6,
+    "rows": 119,
+    "issues": {
+      "estimated_rows": 119,
+      "long_gap": 2
+    },
+    "timing": {
+      "needs-review": 90,
+      "asr-anchored-estimate": 29
+    }
+  },
+  {
+    "id": "ea37b193d9eb447aac8bb4d2978b2339",
+    "title": "E quando a saudade apertar",
+    "revision": 3,
+    "rows": 23,
+    "issues": {
+      "long_gap": 2,
+      "estimated_rows": 23
+    },
+    "timing": {
+      "asr-anchored-estimate": 23
+    }
+  },
+  {
+    "id": "767008f6d5328b822f60ad95a97c5d7d",
+    "title": "Sequência de pontos de Pombagira e Maria Padilha",
+    "revision": 4,
+    "rows": 114,
+    "issues": {
+      "estimated_rows": 101,
+      "long_gap": 10
+    },
+    "timing": {
+      "asr-anchored-estimate": 101,
+      "word": 13
+    }
+  },
+  {
+    "id": "8b350d6378b3aff3647c506454f72cfe",
+    "title": "Nanã Buruquê — Senhora do poço",
+    "revision": 4,
+    "rows": 18,
+    "issues": {
+      "estimated_rows": 18
+    },
+    "timing": {
+      "asr-anchored-estimate": 18
+    }
+  },
+  {
+    "id": "a766a3a531ac445cb0579fa5b1e7cd5b",
+    "title": "Casa de exu",
+    "revision": 4,
+    "rows": 7,
+    "issues": {
+      "estimated_rows": 7
+    },
+    "timing": {
+      "asr-anchored-estimate": 7
+    }
+  },
+  {
+    "id": "c8d4cd5acb3470cd242932df54967e50",
+    "title": "Tá pra nascer nesse mundo",
+    "revision": 4,
+    "rows": 15,
+    "issues": {
+      "estimated_rows": 15
+    },
+    "timing": {
+      "asr-anchored-estimate": 15
+    }
+  },
+  {
+    "id": "4d1867fde4e090ca2020d01d6524880a",
+    "title": "Dói, dói, dói",
+    "revision": 6,
+    "rows": 22,
+    "issues": {
+      "long_gap": 1,
+      "estimated_rows": 22
+    },
+    "timing": {
+      "asr-anchored-estimate": 22
+    }
+  },
+  {
+    "id": "d8740d3cf77149e795027f9d14b5ced6",
+    "title": "Lei da inquisição você que falou",
+    "revision": 5,
+    "rows": 22,
+    "issues": {
+      "estimated_rows": 21
+    },
+    "timing": {
+      "asr-anchored-estimate": 21,
+      "word": 1
+    }
+  },
+  {
+    "id": "8ad0a54e865adc62733056a45ca07709",
+    "title": "Canta coruja lá no alto da figueira",
+    "revision": 4,
+    "rows": 12,
+    "issues": {
+      "long_gap": 1,
+      "estimated_rows": 10
+    },
+    "timing": {
+      "word": 2,
+      "asr-anchored-estimate": 10
+    }
+  },
+  {
+    "id": "4dd03353e2ace084ad407d068309cd08",
+    "title": "Vou descendo o morro",
+    "revision": 4,
+    "rows": 36,
+    "issues": {
+      "estimated_rows": 36
+    },
+    "timing": {
+      "asr-anchored-estimate": 36
+    }
+  },
+  {
+    "id": "b9a83985403b9e103d8efb4d0d5f8f1e",
+    "title": "Se cabaré fechar",
+    "revision": 4,
+    "rows": 22,
+    "issues": {
+      "estimated_rows": 20
+    },
+    "timing": {
+      "asr-anchored-estimate": 20,
+      "word": 2
+    }
+  },
+  {
+    "id": "71690af4dc26a1e11a69b59d8de4b633",
+    "title": "Botequim, botequim",
+    "revision": 4,
+    "rows": 24,
+    "issues": {
+      "estimated_rows": 12
+    },
+    "timing": {
+      "word": 12,
+      "asr-anchored-estimate": 12
+    }
+  },
+  {
+    "id": "52d5376a294d0c55b3376ac2894481d5",
+    "title": "Eu amei alguém",
+    "revision": 4,
+    "rows": 31,
+    "issues": {
+      "estimated_rows": 23,
+      "long_gap": 1
+    },
+    "timing": {
+      "asr-anchored-estimate": 23,
+      "word": 8
+    }
+  },
+  {
+    "id": "32aeeb2f547fc9f62faeab0df5ec145e",
+    "title": "Rosa Vermelha",
+    "revision": 4,
+    "rows": 13,
+    "issues": {
+      "estimated_rows": 13
+    },
+    "timing": {
+      "asr-anchored-estimate": 13
+    }
+  },
+  {
+    "id": "c72c020f1736ff940993459722bda870",
+    "title": "O sino da igrejinha",
+    "revision": 4,
+    "rows": 34,
+    "issues": {
+      "estimated_rows": 13,
+      "long_gap": 1
+    },
+    "timing": {
+      "word": 21,
+      "asr-anchored-estimate": 13
+    }
+  },
+  {
+    "id": "cd3fa5c3b6eb52439d9a7046f1569012",
+    "title": "Tentaram lhe matar com um copo de veneno",
+    "revision": 4,
+    "rows": 13,
+    "issues": {
+      "estimated_rows": 10,
+      "long_gap": 1
+    },
+    "timing": {
+      "asr-anchored-estimate": 10,
+      "word": 3
+    }
+  }
+]

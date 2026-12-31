@@ -70,6 +70,7 @@ async function refresh(){
     const paint=()=>{
      const t=audio.currentTime;
      const index=meta.rows.findIndex(r=>t>=r.start&&t<r.end);
+     line.classList.toggle('current',index>=0);
      if(index!==previous){previous=index;line.replaceChildren();
       if(index>=0){const row=meta.rows[index];
        if(row.words?.length&&row.timing!=='needs-review'&&row.timing!=='estimated-verse')row.words.forEach(w=>{line.append(text('span',w.word+' '))});

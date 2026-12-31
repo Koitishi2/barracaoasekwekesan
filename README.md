@@ -2,7 +2,7 @@
 
 Aplicativo Android e versão web instalável para aprender pontos, compartilhar gravações e acompanhar a mensalidade do barracão.
 
-## Versão 0.0.81
+## Versão 0.0.84
 
 - [Baixar APK Android](https://github.com/Koitishi2/barracaoasekwekesan/releases/latest)
 - [Abrir site e painel](https://cantos.umaamigaarquiteta.cloud/)

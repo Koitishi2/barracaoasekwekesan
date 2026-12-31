@@ -134,3 +134,9 @@ body:not([data-page="home"]) .account-indicator{top:10px;max-width:180px}
 #calExport,.cal-import{display:inline-block;background:#341636;color:#ffe0a0;border:1px solid #a9792b;border-radius:10px;padding:9px 12px}
 
 .brand-art{filter:url(#brandPurpleBackground)}
+
+/* Versos sem marcação confiável mantêm o destaque do verso inteiro. */
+.canto-stage-lyric .karaoke-word.is-verse-current {
+ color:#ffe7aa;text-shadow:0 0 7px #ffe897,0 0 18px #e5a33c;
+}
+.canto-lyrics .karaoke-line.current {opacity:1;color:#ffe7aa;text-shadow:0 0 10px #e5a33c}

@@ -8,6 +8,7 @@ for(const file of ['android/app/src/main/assets/app.js','servidor/web/mobile/app
  const row={start:1,end:3,text:'Exu chegou',timing:'word',words:[{word:'Exu',start:1,end:2},{word:'chegou',start:2,end:3}]};
  assert.equal(ctx.cantoHasWordTiming(row),true);
  assert.equal(ctx.cantoHasWordTiming({...row,timing:'needs-review'}),false);
+ assert.equal(ctx.cantoHasWordTiming({...row,timing:'asr-anchored-estimate'}),false);
  assert.equal(ctx.cantoHasWordTiming({...row,text:'Outro verso'}),false);
  assert.equal(ctx.cantoHasWordTiming({...row,words:[row.words[0],{word:'chegou',start:1.5,end:3}]}),false);
 }

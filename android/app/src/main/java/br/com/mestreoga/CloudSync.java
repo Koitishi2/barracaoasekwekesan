@@ -23,20 +23,21 @@ public final class CloudSync {
     private static final String BASE="https://cantos.umaamigaarquiteta.cloud";
     private final MainActivity activity; private final LocalRecordings recordings;
     private final SharedPreferences prefs; private final ExecutorService jobs=Executors.newSingleThreadExecutor();
+    private final ExecutorService authJobs=Executors.newSingleThreadExecutor();
     private volatile boolean closed=false;
     private int retryAttempt=0;
     CloudSync(MainActivity a,LocalRecordings r){activity=a;recordings=r;prefs=a.getSharedPreferences("cloud_sync",Context.MODE_PRIVATE);}
     @JavascriptInterface public boolean configured(){return !prefs.getString("token","").isEmpty();}
     @JavascriptInterface public String accountName(){return prefs.getString("account_name","");}
     @JavascriptInterface public void logout(){MonthlyNotifications.cancelAll(activity);prefs.edit().remove("token").remove("account_name").remove("verified_at").apply();event("loggedOut","Sessão encerrada neste aparelho.");}
-    @JavascriptInterface public void authenticate(final String login,final String password,final String name,final boolean register){if(closed)return;jobs.execute(new Runnable(){public void run(){
-        try{JSONObject body=new JSONObject();body.put("login",login==null?"":login.trim());body.put("password",password==null?"":password);if(register)body.put("name",name==null?"":name.trim());
-            HttpURLConnection c=(HttpURLConnection)new URL(BASE+(register?"/api/register":"/api/login")).openConnection();c.setRequestMethod("POST");c.setConnectTimeout(20000);c.setReadTimeout(30000);c.setDoOutput(true);c.setRequestProperty("Content-Type","application/json; charset=utf-8");byte[] bytes=body.toString().getBytes(StandardCharsets.UTF_8);c.setFixedLengthStreamingMode(bytes.length);try(OutputStream out=c.getOutputStream()){out.write(bytes);}int status=c.getResponseCode();String response=read(status>=400?c.getErrorStream():c.getInputStream());if(status!=200&&status!=201)throw new IOException(new JSONObject(response).optString("error","Não foi possível entrar."));JSONObject account=new JSONObject(response);String token=account.getString("token"),accountName=account.optString("name",login==null?"":login.trim());prefs.edit().putString("token",token).putString("account_name",accountName).putLong("verified_at",System.currentTimeMillis()).apply();event("authenticated","Logado com sucesso como "+accountName+".");doSync();
-        }catch(Exception e){event("error",e.getMessage()==null?"Não foi possível entrar no servidor.":e.getMessage());}
+    @JavascriptInterface public void authenticate(final String login,final String password,final String name,final boolean register){if(closed)return;authJobs.execute(new Runnable(){public void run(){
+        try{JSONObject body=new JSONObject();body.put("login",login==null?"":login.trim().toLowerCase(java.util.Locale.ROOT));body.put("password",password==null?"":password);if(register)body.put("name",name==null?"":name.trim());
+            HttpURLConnection c=(HttpURLConnection)new URL(BASE+(register?"/api/register":"/api/login")).openConnection();c.setRequestMethod("POST");c.setConnectTimeout(20000);c.setReadTimeout(30000);c.setDoOutput(true);c.setRequestProperty("Content-Type","application/json; charset=utf-8");byte[] bytes=body.toString().getBytes(StandardCharsets.UTF_8);try(OutputStream out=c.getOutputStream()){out.write(bytes);}int status=c.getResponseCode();InputStream responseStream=status>=400?c.getErrorStream():c.getInputStream();String response=responseStream==null?"{}":read(responseStream);c.disconnect();if(status!=200&&status!=201)throw new IOException(new JSONObject(response).optString("error","Não foi possível entrar."));JSONObject account=new JSONObject(response);String token=account.getString("token"),accountName=account.optString("name",login==null?"":login.trim());prefs.edit().putString("token",token).putString("account_name",accountName).putLong("verified_at",System.currentTimeMillis()).apply();event("authenticated","Logado com sucesso como "+accountName+".");sync();
+        }catch(Exception e){event("error",e instanceof IOException&&!(e instanceof SocketTimeoutException)&&!(e instanceof UnknownHostException)&&e.getMessage()!=null&&e.getMessage().contains("incorretos")?e.getMessage():"Não foi possível entrar. Confira os dados e a conexão e tente novamente.");}
     }});}
     @JavascriptInterface public void validateSession(){
         if(closed)return;
-        jobs.execute(()->{
+        authJobs.execute(()->{
             String token=prefs.getString("token","");
             if(token.isEmpty()){event("sessionRequired","Entre para continuar.");return;}
             HttpURLConnection c=null;
@@ -101,5 +102,5 @@ public final class CloudSync {
     private static String read(InputStream in)throws Exception{ByteArrayOutputStream o=new ByteArrayOutputStream();byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1)o.write(b,0,n);return new String(o.toByteArray(),StandardCharsets.UTF_8);}
     private void event(String type,String message){try{JSONObject o=new JSONObject();o.put("type",type);o.put("message",message);activity.notifyCloud(o.toString());}catch(Exception ignored){}}
     String sessionToken(){return prefs.getString("token","");}
-    void close(){closed=true;jobs.shutdown();}
+    void close(){closed=true;authJobs.shutdown();jobs.shutdown();}
 }

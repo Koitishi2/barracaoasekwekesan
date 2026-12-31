@@ -1,5 +1,10 @@
 # Histórico de versões
 
+## 0.0.71 — Movimento das velas
+
+- As chamas da mensalidade se movem individualmente no Android e na web.
+- Movimento leve respeita a preferência de redução de movimento.
+
 ## 0.0.70 — Mensalidade e calendário
 
 - Calendário anual com 12 meses e indicação de pagamentos confirmados.

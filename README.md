@@ -2,7 +2,7 @@
 
 Aplicativo Android e versão web instalável para organizar cantos, gravar e ouvir áudio, acompanhar letras em karaokê e estudar toques de atabaque.
 
-## Versão do código · 0.0.70
+## Versão do código · 0.0.71
 
 Android e aplicativo web usam a mesma versão definida em `android/app/build.gradle`.
 A versão Android publicada está em [GitHub Releases](https://github.com/Koitishi2/barracaoasekwekesan/releases/latest). A versão web publicada pode ser consultada no [manifesto web](https://cantos.umaamigaarquiteta.cloud/mobile/release.json).

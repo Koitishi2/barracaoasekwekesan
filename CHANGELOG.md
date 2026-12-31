@@ -1,5 +1,10 @@
 # Histórico de versões
 
+## 0.0.75 — Conta principal protegida
+
+- A conta principal fica oculta nas listas e rankings, inclusive para outros administradores.
+- As rotas administrativas impedem alterações na conta principal.
+
 ## 0.0.74 — Revisão das cores nas telas
 
 - Auditadas as telas principais e abas de aprendizagem, calendário e mensalidade.

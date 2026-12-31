@@ -588,7 +588,7 @@ class Handler(BaseHTTPRequestHandler):
             if not self.require(admin=True):
                 return
             with connect(self.server.root) as db:
-                rows = db.execute("SELECT id,name,role,active FROM users ORDER BY name").fetchall()
+                rows = db.execute("SELECT id,name,role,active FROM users WHERE id!=? ORDER BY name", ("admin",)).fetchall()
             return self.reply(200, {"users":[dict(r) for r in rows]})
         m = re.fullmatch(r"/api/songs/([a-f0-9]{32})(/audio)?", path)
         if m:

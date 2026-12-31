@@ -43,6 +43,22 @@ class ContributionsTest(unittest.TestCase):
   self.assertEqual(self.call('/api/contributions/admin/user',self.admin,{'name':'Outra Pessoa','login':'outro.teste','password':'senha-teste-12345','role':'filho'})[0],200)
   self.assertEqual(self.call('/api/contributions/admin/user',self.admin,{'id':'admin','role':'filho','active':False})[0],400)
 
+ def test_owner_hidden_from_secondary_admin(self):
+  _,member=self.call('/api/register',data={'name':'Gestora Teste','login':'gestora.oculta','password':'senha-teste-12345'})
+  self.assertEqual(self.call('/api/contributions/admin/user',self.admin,{'id':member['id'],'role':'admin','active':True})[0],200)
+  code,login=self.call('/api/login',data={'login':'gestora.oculta','password':'senha-teste-12345'})
+  self.assertEqual(code,200);token=login['token']
+  for actor in (self.admin,token):
+   self.assertNotIn('admin',[u['id'] for u in self.call('/api/users',actor)[1]['users']])
+   self.assertNotIn('admin',[u['id'] for u in self.call('/api/contributions/admin/list',actor)[1]['users']])
+   self.assertNotIn('admin',[u['id'] for u in self.call('/api/learning/admin',actor)[1]['people']])
+  self.assertIn(member['id'],[u['id'] for u in self.call('/api/users',self.admin)[1]['users']])
+  self.assertEqual(self.call('/api/learning/profile?id=admin',token)[0],404)
+  self.assertEqual(self.call('/api/contributions/admin/history?id=admin&year=2026',token)[0],400)
+  self.assertEqual(self.call('/api/contributions/admin/remove',token,{'id':'admin'})[0],400)
+  self.assertEqual(self.call('/api/contributions/admin/user',token,{'id':'admin','role':'filho','active':False})[0],400)
+  self.assertEqual(self.call('/api/users',self.admin)[0],200)
+
  def test_variable_contribution(self):
   _,member=self.call('/api/register',data={'name':'Valor Teste','login':'valor.teste','password':'senha-teste-12345'})
   token=member['token'];month=contributions.current_month()

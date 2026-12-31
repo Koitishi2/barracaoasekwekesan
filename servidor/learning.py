@@ -193,16 +193,16 @@ def handle(h, method, path, connect):
                     s["progress"]=progress.get(s["id"])
                     s["unlocked"]=True
                     s["stage"]=1+i//2
-                ranks=[public_profile(db,r) for r in db.execute("SELECT id,name FROM users WHERE active=1 AND login IS NOT NULL AND role!='temporary'")]
+                ranks=[public_profile(db,r) for r in db.execute("SELECT id,name FROM users WHERE active=1 AND login IS NOT NULL AND role!='temporary' AND id!='admin'")]
                 ranks=sorted((r for r in ranks if (r["weekly"]>0 or r["weeklyListens"]>0)),key=lambda r:(-r["weeklyXp"],-r["weekly"],-r["weeklyListens"],r["name"].casefold()))[:20]
                 return committed_reply(200,{"songs":selected,"groups":groups,"stats":stats(db,uid),"ranking":ranks,"role":user["role"],"week":week})
             if method=="GET" and path=="/api/learning/profile":
                 target=parse_qs(urlsplit(h.path).query).get("id",[""])[0]
-                row=db.execute("SELECT id,name FROM users WHERE id=? AND active=1 AND login IS NOT NULL",(target,)).fetchone()
+                row=db.execute("SELECT id,name FROM users WHERE id=? AND active=1 AND login IS NOT NULL AND id!='admin'",(target,)).fetchone()
                 if not row:return committed_reply(404,{"error":"Perfil não encontrado."})
                 return committed_reply(200,public_profile(db,row))
             if method=="GET" and path=="/api/learning/admin":
-                people=[dict(public_profile(db,r),stats=stats(db,r["id"])) for r in db.execute("SELECT id,name FROM users WHERE active=1 AND login IS NOT NULL")]
+                people=[dict(public_profile(db,r),stats=stats(db,r["id"])) for r in db.execute("SELECT id,name FROM users WHERE active=1 AND login IS NOT NULL AND id!='admin'")]
                 return committed_reply(200,{"people":people,"rules":stats(db,uid)["badges"]})
             if method=="POST" and path=="/api/learning/record":
                 rid=data.get("id","")

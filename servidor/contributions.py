@@ -237,11 +237,11 @@ def handle(h,method,path,connect,digest):
             if method=='GET' and endpoint=='admin/list':
                 month=month_value(parse_qs(urlsplit(h.path).query).get('month',[current_month()])[0])
                 rows=db.execute('''SELECT u.id,u.name,u.login,u.role,u.active,c.status,c.amount FROM users u
-                  LEFT JOIN contributions c ON c.user_id=u.id AND c.month=? WHERE u.removed_at IS NULL ORDER BY u.name''',(month,)).fetchall()
+                  LEFT JOIN contributions c ON c.user_id=u.id AND c.month=? WHERE u.removed_at IS NULL AND u.id!='admin' ORDER BY u.name''',(month,)).fetchall()
                 return committed_reply(200,{'month':month,'users':[dict(r,deadline=person_due(db,r['id'],month,due_day)) for r in rows],
                   'settings':dict(settings) if settings else None,'dueDay':due_day,'deadline':due_info(month,due_day),
-                  'intents':[dict(x) for x in db.execute('SELECT user_id,amount,created FROM contribution_intents WHERE month=?',(month,))],
-                  'receipts':[x['user_id'] for x in db.execute('SELECT user_id FROM contribution_receipts WHERE month=?',(month,))]})
+                  'intents':[dict(x) for x in db.execute("SELECT user_id,amount,created FROM contribution_intents WHERE month=? AND user_id!='admin'",(month,))],
+                  'receipts':[x['user_id'] for x in db.execute("SELECT user_id FROM contribution_receipts WHERE month=? AND user_id!='admin'",(month,))]})
             if method=='POST' and endpoint=='admin/import':
                 month=month_value(data.get('month',''))
                 text=data.get('ofx','')
@@ -288,6 +288,7 @@ def handle(h,method,path,connect,digest):
                   'unmatched':unmatched+len(matches)-len(unique),'applied':data.get('apply') is True})
             if method=='GET' and endpoint=='admin/history':
                 q=parse_qs(urlsplit(h.path).query);uid=q.get('id',[''])[0];year=q.get('year',[''])[0]
+                if uid=='admin':raise ValueError('Pessoa não encontrada.')
                 if not re.fullmatch(r'\d{4}',year) or not 2000<=int(year)<=2100:raise ValueError('Ano inválido.')
                 person=db.execute('SELECT id,name FROM users WHERE id=? AND removed_at IS NULL',(uid,)).fetchone()
                 if not person:raise ValueError('Pessoa não encontrada.')
@@ -295,6 +296,7 @@ def handle(h,method,path,connect,digest):
                 return committed_reply(200,{'person':dict(person),'year':year,'deadlines':{year+'-%02d'%i:person_due(db,uid,year+'-%02d'%i,due_day) for i in range(1,13)},'months':[dict(x,deadline=person_due(db,uid,x['month'],due_day),confirmationSource=(x['source'] or 'manual') if x['status']=='paid' else None) for x in rows],'dueDay':due_day})
             if method=='GET' and endpoint=='admin/receipt':
                 q=parse_qs(urlsplit(h.path).query);uid=q.get('id',[''])[0];month=month_value(q.get('month',[''])[0])
+                if uid=='admin':return committed_reply(404,{'error':'Comprovante não encontrado.'})
                 row=db.execute('SELECT mime,content FROM contribution_receipts WHERE user_id=? AND month=?',(uid,month)).fetchone()
                 if not row:return committed_reply(404,{'error':'Comprovante não encontrado.'})
                 return committed_reply(200,{'mime':row['mime'],'data':base64.b64encode(row['content']).decode()})
@@ -318,6 +320,7 @@ def handle(h,method,path,connect,digest):
                 return committed_reply(200,{'ok':True})
             if method=='POST' and endpoint=='admin/remove':
                 uid=str(data.get('id',''))
+                if uid=='admin':raise ValueError('Pessoa não encontrada.')
                 if uid==user['id']:raise ValueError('Não é possível remover seu próprio acesso.')
                 if not db.execute('SELECT 1 FROM users WHERE id=? AND removed_at IS NULL',(uid,)).fetchone():raise ValueError('Pessoa não encontrada.')
                 remove_user(db,uid,user['id'])
@@ -327,6 +330,7 @@ def handle(h,method,path,connect,digest):
                 if role not in ('admin','filho'):raise ValueError('Perfil inválido.')
                 stored_role='admin' if role=='admin' else 'member'
                 if uid:
+                    if uid=='admin':raise ValueError('Pessoa não encontrada.')
                     if uid==user['id']:raise ValueError('Não é possível alterar seu próprio acesso aqui.')
                     active=data.get('active')
                     if not isinstance(active,bool):raise ValueError('Acesso inválido.')

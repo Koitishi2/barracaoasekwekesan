@@ -164,7 +164,7 @@ def admin_reset(handler,data,connect):
     uid=str(data.get("id","")); password=str(data.get("password",""))
     if not re.fullmatch(r"[a-f0-9]{32}",uid) or not 10<=len(password)<=200: raise ValueError("Informe uma senha temporária de 10 a 200 caracteres.")
     with connect(handler.server.root) as db:
-        row=db.execute("SELECT id FROM users WHERE id=? AND active=1 AND id<>?",(uid,admin["id"])).fetchone()
+        row=db.execute("SELECT id FROM users WHERE id=? AND active=1 AND id<>'admin' AND id<>?",(uid,admin["id"])).fetchone()
         if not row: raise ValueError("Conta não encontrada.")
         set_password(db,uid,password)
         db.execute("DELETE FROM recovery_challenges WHERE user_id=?",(uid,))

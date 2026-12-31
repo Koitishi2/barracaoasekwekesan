@@ -545,7 +545,7 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
-        if path in ("/", "/gestao/", "/app.js", "/style.css", "/qrcode.js", "/contributions-ui.js", "/contributions.css"):
+        if path in ("/", "/gestao/", "/app.js", "/style.css", "/qrcode.js", "/karaoke-timing.js", "/contributions-ui.js", "/contributions.css"):
             file = WEB / ({"/": "index.html", "/gestao/": "index.html"}.get(path, path[1:]))
             body = file.read_bytes()
             self.send_response(200)

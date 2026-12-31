@@ -71,6 +71,8 @@ def main():
     run(["node","tests/update-notice.test.cjs"],cwd=ROOT)
     run(["node","tests/portable-backup.test.cjs"],cwd=ROOT)
     run(["node","tests/listening.test.cjs"],cwd=ROOT)
+    run(["node","tests/karaoke-timing.test.cjs"],cwd=ROOT)
+    run(["node","tests/karaoke-player.test.cjs"],cwd=ROOT)
     gradle=ROOT/"android"/("gradlew.bat" if os.name=="nt" else "gradlew")
     run([gradle,":app:assembleRelease"],cwd=ROOT/"android")
     apk=ROOT/"android/app/build/outputs/apk/release/app-release.apk"

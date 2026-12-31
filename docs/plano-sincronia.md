@@ -8,3 +8,7 @@
 6. Registrar métricas sem publicar áudio, letras ou credenciais nos logs. Revisar os alertas antes de considerar um canto sincronizado.
 
 A auditoria de tempos e a concordância entre modelos ajudam a localizar falhas. A precisão de palavras cantadas e nomes religiosos exige conferência auditiva.
+
+## Revisão no painel
+
+Em desenvolvimento, a edição de um canto permite selecionar o verso, ouvir o trecho e marcar início e fim. O salvamento rejeita sobreposições e invalida tempos por palavra quando o verso é alterado. A revisão auditiva continua necessária.

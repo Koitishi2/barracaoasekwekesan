@@ -1,5 +1,12 @@
 # Histórico de versões
 
+## Em desenvolvimento
+
+- Editor administrativo permite ouvir e ajustar o início e o fim dos versos, com validação de sobreposição.
+- Player Android e web deixam de destacar palavras quando os tempos não correspondem ao texto.
+- Verificação explícita da permissão de microfone antes de iniciar a captura.
+
+
 ## 0.0.81 — Revisão de sincronia
 
 - Atualiza os metadados do servidor ao abrir cantos já baixados.

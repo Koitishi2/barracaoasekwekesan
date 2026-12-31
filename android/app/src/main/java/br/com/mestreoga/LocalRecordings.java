@@ -113,6 +113,7 @@ public class LocalRecordings {
         if(granted)startLevelCapture();else trainingStatus("Permissão do microfone negada. Você pode tentar novamente.");
     }
     private synchronized void startLevelCapture() {
+        if(activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){trainingStatus("Permissao de microfone necessaria.");return;}
         if(closed||recording||monitoringLevel||levelMicrophone!=null)return;
         try {
             int min=AudioRecord.getMinBufferSize(RATE,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT);
@@ -122,7 +123,7 @@ public class LocalRecordings {
             levelMicrophone=mic;mic.startRecording();monitoringLevel=true;
             trainingStatus("Microfone ativo. Toque o atabaque para acompanhar o volume.");
             new Thread(new Runnable(){public void run(){monitorLevel(mic);}},"atabaque-level").start();
-        }catch(Exception e){monitoringLevel=false;levelMicrophone=null;trainingStatus("Não foi possível ativar o microfone. Tente novamente.");}
+        }catch(Exception e){monitoringLevel=false;AudioRecord failed=levelMicrophone;levelMicrophone=null;if(failed!=null)try{failed.release();}catch(Exception ignored){}trainingStatus("Não foi possível ativar o microfone. Tente novamente.");}
     }
     private void monitorLevel(AudioRecord mic) {
         byte[] buffer=new byte[2048];long sentAt=0,lastHit=0;boolean loud=false;double noise=120;
@@ -162,6 +163,7 @@ public class LocalRecordings {
         else event("error","Permissão de microfone negada.");
     }
     private synchronized void startCapture() {
+        if(activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){event("error","Permissao do microfone negada.");return;}
         if(recording||closed)return;
         try {
             int min=AudioRecord.getMinBufferSize(RATE,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT);

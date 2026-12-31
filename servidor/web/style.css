@@ -35,3 +35,5 @@ body main button,body main .download-button{transition:transform .18s,background
 body main button:active,body main .download-button:active{transform:scale(.97)}
 @keyframes panel-arrive{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
 @media(prefers-reduced-motion:reduce){body main .app-download,body main .browser-app{animation:none}body main button,body main .download-button{transition:none}}
+
+.timing-editor{border:1px solid #715175;border-radius:12px;padding:.8rem}.timing-editor summary{cursor:pointer;color:var(--gold);font-weight:700}.timing-editor audio{width:100%;margin:.5rem 0}.timing-controls{display:flex;flex-wrap:wrap;gap:.4rem}.timing-editor select{max-width:100%}

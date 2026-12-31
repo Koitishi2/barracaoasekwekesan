@@ -250,7 +250,7 @@
     try {
       cloud('progress', 'Conferindo cantos publicados…');
       if (token) {
-        try { const profile = await (await request('/api/me')).json(); accountName = profile.name || accountName; localStorage.setItem(SESSION_KEY, JSON.stringify({ token, name: accountName })); cloud('account', 'Logado com sucesso · '+accountName); }
+        try { const profile = await (await request('/api/me')).json(); accountName = profile.name || accountName; localStorage.setItem(SESSION_KEY, JSON.stringify({ token, name: accountName, verifiedAt: Date.now() })); cloud('account', 'Logado com sucesso · '+accountName); }
         catch (error) { if (/401|inválido/i.test(error.message)) { token = ''; accountName = ''; localStorage.removeItem(SESSION_KEY); cloud('loggedOut', 'Sessão expirada.'); } else throw error; }
       }
       const data = await (await request('/api/catalog')).json(), remote = data.songs || [], map = new Map(remote.map(item => [item.id, item]));
@@ -282,7 +282,7 @@
     try {
       const response = await fetch(API + (register ? '/api/register' : '/api/login'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ login: String(login || '').trim().toLowerCase(), password: String(password || ''), ...(register ? { name: String(name || '').trim() } : {}) }), cache: 'no-store' });
       const account = await response.json().catch(() => ({})); if (!response.ok) throw new Error(account.error || 'Não foi possível entrar.');
-      token = account.token; accountName = account.name || login; localStorage.setItem(SESSION_KEY, JSON.stringify({ token, name: accountName }));
+      token = account.token; accountName = account.name || login; localStorage.setItem(SESSION_KEY, JSON.stringify({ token, name: accountName, verifiedAt: Date.now() }));
       cloud('authenticated', 'Logado com sucesso como '+accountName+'.'); await sync();
     } catch (error) { cloud('error', error.message || 'Não foi possível entrar.'); }
   }
@@ -308,11 +308,18 @@
       if(response.status===401){token='';accountName='';localStorage.removeItem(SESSION_KEY);cloud('sessionRequired','Sessão expirada.');return}
       if(!response.ok)throw new Error('Servidor indisponível.');
       const profile=await response.json();accountName=profile.name||accountName;
-      localStorage.setItem(SESSION_KEY,JSON.stringify({token:saved,name:accountName}));
+      localStorage.setItem(SESSION_KEY,JSON.stringify({token:saved,name:accountName,verifiedAt:Date.now()}));
       cloud('sessionValid','Sessão validada.');
-    }catch(_){if(token===saved)cloud('sessionUnavailable','Falha de conexão.')}
+    }catch(_){if(token===saved){
+      let age=Infinity;try{age=Date.now()-Number(JSON.parse(localStorage.getItem(SESSION_KEY)||'{}').verifiedAt||0)}catch(_){}
+      cloud(age>=0&&age<7*86400000?'sessionOffline':'sessionUnavailable','Falha de conexão.');
+    }}
   }
-  window.CloudSync = { validateSession, configured: () => Boolean(token), accountName: () => accountName, authenticate, logout, sync, browse, details,
+  window.CloudSync = { async offlineCheck(id) {
+    const blob=await getAudio(id);if(!blob||blob.size<44)return false;
+    const head=new Uint8Array(await blob.slice(0,12).arrayBuffer());
+    return String.fromCharCode(...head.slice(0,4))==='RIFF'&&String.fromCharCode(...head.slice(8,12))==='WAVE';
+  }, validateSession, configured: () => Boolean(token), accountName: () => accountName, authenticate, logout, sync, browse, details,
     streamUrl: id => objectUrls.get(id) || API + '/api/songs/' + encodeURIComponent(id) + '/audio?format=aac',
     async suggest(id, text) { try { await request('/api/songs/'+encodeURIComponent(id)+'/suggestions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ body: String(text || '').trim() }) }); cloud('suggestionSent', 'Sugestão enviada para revisão.'); } catch (error) { cloud('error', error.message || 'Não foi possível enviar a sugestão.'); } }
   };

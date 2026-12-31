@@ -2,7 +2,7 @@
 
 Aplicativo Android e versão web instalável para aprender pontos, compartilhar gravações e acompanhar a mensalidade do barracão.
 
-## Versão 0.0.78
+## Versão 0.0.79
 
 - [Baixar APK Android](https://github.com/Koitishi2/barracaoasekwekesan/releases/latest)
 - [Abrir site e painel](https://cantos.umaamigaarquiteta.cloud/)
@@ -13,6 +13,7 @@ O aplicativo verifica atualizações na Release estável do GitHub. O download �
 
 ## Funcionalidades
 
+- **Escola** — recomenda revisões e novos pontos conforme o progresso e as tentativas. O player permite repetir versos e ajustar a velocidade. A avaliação de ritmo compara os intervalos dos sons ao pulso escolhido, localmente, e oferece uma estimativa. A aba Offline confere os arquivos locais e permite sincronizá-los. Uma sessão já validada pode abrir offline por até sete dias.
 - **Aprender** — pontos organizados por grupo, player com letra sincronizada, exercícios, XP, insígnias e classificação semanal. A escuta completa é validada no servidor para reduzir ganhos por saltos.
 - **Playlist** — seleção e reprodução contínua de pontos, com lista vinculada à conta. Ao terminar uma escuta válida, o usuário pode escolher continuar.
 - **Gravar e compartilhar** — gravação no aparelho, revisão e envio autenticado ao catálogo. Os pontos publicados podem ser ouvidos e sincronizados para uso offline.

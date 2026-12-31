@@ -300,3 +300,31 @@ main>.home-welcome,.learn-hero,.contrib-hero{animation:aurora-enter .35s ease-ou
 }
 
 .learn-tile .monthly-icon{display:block;width:30px;height:30px;color:#ffbd78;filter:drop-shadow(0 0 5px #f18d8855)}
+
+/* Practice controls share the purple learning palette. */
+.practice-panel{margin:1rem 0;border:1px solid #825774;border-radius:16px;background:#342239;padding:.85rem;color:#fff0df}
+.practice-panel summary{cursor:pointer;color:#ffc184;font-weight:700}
+.practice-body{display:grid;gap:.7rem;padding-top:.7rem}
+.practice-body label{display:grid;gap:.35rem}
+.practice-body button,.practice-body select{border:1px solid #a56c91;border-radius:12px;background:#49304c;color:#ffe4c2;padding:.65rem;min-height:44px}
+.practice-actions{display:flex;flex-wrap:wrap;gap:.5rem}
+.learn-recommend{background:linear-gradient(130deg,#43273e,#302037);border-color:#a76883}
+.canto-player button:not(.canto-play),.canto-player .canto-actions button{background:#49304c!important;color:#ffcf90!important;border-color:#a56c91!important}
+.canto-player .canto-play{background:#ffb866!important;color:#281825!important}
+.practice-panel[open],.learn-recommend{animation:practice-in .25s ease-out}
+@keyframes practice-in{from{opacity:.5;transform:translateY(5px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.practice-panel,.learn-recommend{animation:none!important}}
+
+.canto-player:has(audio:not([paused])) .canto-immersive-stage{isolation:isolate}
+.canto-player:has(#cantoPlay[aria-label="Pausar"]) .canto-immersive-stage{animation:study-glow 2.8s ease-in-out infinite alternate}
+.canto-player:has(#cantoPlay[aria-label="Pausar"]) .wave i.played{animation:study-wave 1.1s ease-in-out infinite alternate;animation-delay:calc(var(--wave-index,0)*30ms)}
+@keyframes study-glow{from{box-shadow:inset 0 0 12px #cf739425}to{box-shadow:inset 0 0 28px #f69d7955}}
+@keyframes study-wave{to{transform:scaleY(.76)}}
+@media(prefers-reduced-motion:reduce){.canto-player:has(#cantoPlay[aria-label="Pausar"]) .canto-immersive-stage,.canto-player:has(#cantoPlay[aria-label="Pausar"]) .wave i.played{animation:none!important}}
+
+.practice-panel,.practice-body,.practice-body label,.practice-actions{min-width:0;max-width:100%;box-sizing:border-box}
+.practice-body{grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}
+.practice-body select,.practice-body input{min-width:0;width:100%;max-width:100%;box-sizing:border-box}
+.practice-body button{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.practice-actions button{flex:1 1 135px}
+.practice-body input[type=range]{accent-color:#ffb779}

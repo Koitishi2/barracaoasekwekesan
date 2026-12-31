@@ -51,6 +51,10 @@ def initialize(db):
     CREATE TABLE IF NOT EXISTS learning_challenges(
       token TEXT PRIMARY KEY, user_id TEXT NOT NULL, song_id TEXT NOT NULL,
       questions TEXT NOT NULL, expires INTEGER NOT NULL, created INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS learning_attempts(
+      id INTEGER PRIMARY KEY, user_id TEXT NOT NULL, song_id TEXT NOT NULL,
+      correct INTEGER NOT NULL, total INTEGER NOT NULL, created INTEGER NOT NULL);
+    CREATE INDEX IF NOT EXISTS learning_attempt_user ON learning_attempts(user_id,created);
     CREATE TABLE IF NOT EXISTS learning_playlists(
       user_id TEXT PRIMARY KEY REFERENCES users(id), songs TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS learning_named_playlists(
@@ -106,6 +110,24 @@ def stats(db, uid):
     xp=db.execute("SELECT coalesce(sum(xp),0) FROM learning_events WHERE user_id=?",(uid,)).fetchone()[0]+listen["listenXp"]
     weekly_xp=db.execute("SELECT coalesce(sum(xp),0) FROM learning_events WHERE user_id=? AND week=?",(uid,week)).fetchone()[0]+listen["weeklyListenXp"]
     return {**listen,"weeklyXp":weekly_xp,"xp":xp,"level":1+xp//100,"learned":counts.get("learn",0),"recorded":counts.get("record",0),"weekly":weekly,"badges":badges}
+
+def recommendations(db, uid, songs, progress, day):
+    """Due reviews first, then recent mistakes, then new points from unstudied groups."""
+    misses={r["song_id"]:r["misses"] for r in db.execute(
+        "SELECT song_id,count(*) misses FROM learning_attempts WHERE user_id=? AND correct<total AND created>? GROUP BY song_id",
+        (uid,int(time.time())-30*86400))}
+    studied={group_key(s["category"]) for s in songs if s["id"] in progress}
+    ranked=[]
+    for song in songs:
+        sid=song["id"]; p=progress.get(sid)
+        if p and p["due"]<=day: priority,reason=0,"Revisão prevista"
+        elif misses.get(sid): priority,reason=1,"Reforçar após tentativa"
+        elif not p and group_key(song["category"]) not in studied: priority,reason=2,"Explorar novo grupo"
+        elif not p: priority,reason=3,"Ponto novo"
+        else: continue
+        ranked.append((priority,-misses.get(sid,0),-song.get("updated",0),{**song,"reason":reason}))
+    ranked.sort(key=lambda x:x[:3])
+    return [x[3] for x in ranked[:5]]
 
 def public_profile(db, row):
     s=stats(db,row["id"])
@@ -195,7 +217,7 @@ def handle(h, method, path, connect):
                     s["stage"]=1+i//2
                 ranks=[public_profile(db,r) for r in db.execute("SELECT id,name FROM users WHERE active=1 AND login IS NOT NULL AND role!='temporary' AND id!='admin'")]
                 ranks=sorted((r for r in ranks if (r["weekly"]>0 or r["weeklyListens"]>0)),key=lambda r:(-r["weeklyXp"],-r["weekly"],-r["weeklyListens"],r["name"].casefold()))[:20]
-                return committed_reply(200,{"songs":selected,"groups":groups,"stats":stats(db,uid),"ranking":ranks,"role":user["role"],"week":week})
+                return committed_reply(200,{"songs":selected,"groups":groups,"stats":stats(db,uid),"ranking":ranks,"role":user["role"],"week":week,"recommendations":recommendations(db,uid,selected,progress,day)})
             if method=="GET" and path=="/api/learning/profile":
                 target=parse_qs(urlsplit(h.path).query).get("id",[""])[0]
                 row=db.execute("SELECT id,name FROM users WHERE id=? AND active=1 AND login IS NOT NULL AND id!='admin'",(target,)).fetchone()
@@ -252,6 +274,8 @@ def handle(h, method, path, connect):
                 if not db.execute("SELECT 1 FROM songs WHERE id=? AND active=1",(c["song_id"],)).fetchone():
                     return committed_reply(404,{"error":"Ponto removido."})
                 correct=sum(a==q["answer"] for a,q in zip(answers,qs)); xp=0
+                db.execute("INSERT INTO learning_attempts(user_id,song_id,correct,total,created) VALUES(?,?,?,?,?)",
+                    (uid,c["song_id"],correct,len(qs),int(time.time())))
                 if correct==len(qs):
                     old=db.execute("SELECT * FROM learning_progress WHERE user_id=? AND song_id=?",(uid,c["song_id"])).fetchone()
                     today=datetime.fromisoformat(day).date()

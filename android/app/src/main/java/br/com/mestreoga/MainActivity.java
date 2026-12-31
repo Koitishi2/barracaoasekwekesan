@@ -26,6 +26,7 @@ public class MainActivity extends Activity {
     private SecureBackup backup;
     private java.io.File pendingBackupFile;
     private ValueCallback<Uri[]> fileCallback;
+    private android.webkit.PermissionRequest audioRequest;
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         WebView.setWebContentsDebuggingEnabled((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0);
@@ -53,6 +54,21 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new Links(), "Links");
         web.addJavascriptInterface(new CalendarFiles(this), "CalendarFiles");
         web.setWebChromeClient(new WebChromeClient() {
+            @Override public void onPermissionRequest(android.webkit.PermissionRequest request) {
+                runOnUiThread(()->{
+                    String origin=request.getOrigin().toString();
+                    boolean audioOnly=java.util.Arrays.asList(request.getResources()).contains(android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE);
+                    if(!audioOnly||!(origin.startsWith("file://")||origin.equals("https://cantos.umaamigaarquiteta.cloud"))){request.deny();return;}
+                    if(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED){
+                        request.grant(new String[]{android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE});return;
+                    }
+                    if(audioRequest!=null)audioRequest.deny();
+                    audioRequest=request;requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},85);
+                });
+            }
+            @Override public void onPermissionRequestCanceled(android.webkit.PermissionRequest request) {
+                if(audioRequest==request)audioRequest=null;
+            }
             @Override public boolean onConsoleMessage(android.webkit.ConsoleMessage message) {
                 android.util.Log.d("AppWebView", message.message()+" @"+message.sourceId()+":"+message.lineNumber());
                 return true;
@@ -124,6 +140,12 @@ public class MainActivity extends Activity {
     }
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results) {
         super.onRequestPermissionsResult(code,permissions,results);
+        if(code==85&&audioRequest!=null){
+            android.webkit.PermissionRequest request=audioRequest;audioRequest=null;
+            if(results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED)
+                request.grant(new String[]{android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+            else request.deny();
+        }
         if(code==89&&monthlyNotifications!=null)monthlyNotifications.permissionResult(results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED);
         if(code==83&&recordings!=null)recordings.permissionResult(results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED);
         if(code==84&&recordings!=null)recordings.levelPermissionResult(results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED);

@@ -1,5 +1,12 @@
 # Histórico de versões
 
+## 0.0.79 — Escola de estudo
+
+- Recomendações de revisão e novos pontos por progresso e tentativas.
+- Repetição de versos, pulso ajustável e avaliação aproximada de ritmo pelo microfone.
+- Verificação de arquivos offline e abertura de sessão previamente validada por até sete dias sem conexão.
+- Player roxo com animações leves e respeito à preferência de movimento reduzido. Mensalidade preservada.
+
 ## 0.0.78 — Abertura de bancos no Pix
 
 - Cópia e abertura executadas juntas no Android, com retorno de erro quando o banco não abre.

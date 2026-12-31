@@ -52,7 +52,7 @@
  const previous=window.cloudEvent;
  window.cloudEvent=e=>{
   previous?.(e);
-  if(e.type==='sessionValid'&&checking){unlock();return}
+  if((e.type==='sessionValid'||e.type==='sessionOffline')&&checking){unlock();return}
   if(e.type==='sessionRequired'&&checking){
    checking=false;enable(true);get('authStatus').textContent='Sua sessão expirou. Entre novamente.';return;
   }

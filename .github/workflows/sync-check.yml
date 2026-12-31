@@ -23,6 +23,7 @@ jobs:
       - run: node tests/portable-backup.test.cjs
 
       - run: node tests/listening.test.cjs
+      - run: node tests/practice-tools.test.cjs
       - run: node --test tests/pwa.test.cjs
       - run: node --test tests/listen-celebration.test.cjs
       - run: python -m unittest discover -s tests -p test_playlists.py

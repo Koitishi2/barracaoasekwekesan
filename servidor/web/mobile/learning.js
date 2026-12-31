@@ -36,20 +36,31 @@ window.MonthlyIcon=()=>'<svg class="monthly-icon" viewBox="0 0 32 32" aria-hidde
  };
  window.learningScreen=main=>{
   const root=shell(main,'<p role="status">Carregando aprendizagem…</p>');
-  async function load(tab='Trilha'){try{await flush();const d=await api('home?refresh='+Date.now());if(!root.isConnected)return;data=d;render(tab)}catch(e){if(root.isConnected)error(root,e,()=>load())}}
+  async function load(tab='Trilha'){const key='ase-learning-cache-v1:'+encodeURIComponent(window.CloudSync?.accountName()||'');
+   try{await flush();const d=await api('home?refresh='+Date.now());if(!root.isConnected)return;data=d;
+    try{localStorage.setItem(key,JSON.stringify(d))}catch(_){}render(tab)
+   }catch(e){if(!root.isConnected)return;try{const cached=JSON.parse(localStorage.getItem(key)||'null');if(!cached?.songs)throw e;data=cached;render(tab);const notice=document.createElement('p');notice.className='learn-sync';notice.textContent='Modo offline · apenas arquivos já baixados. XP e exercícios exigem conexão.';root.prepend(notice)}catch(_){error(root,e,()=>load())}}}
   function render(tab){
-   const tabs=['Trilha','Playlist','Conquistas','Ranking','Perfil',...(data.role==='admin'?['Gestão']:[])];
+   const tabs=['Trilha','Playlist','Offline','Conquistas','Ranking','Perfil',...(data.role==='admin'?['Gestão']:[])];
    root.innerHTML='<div class="learn-kicker">ESCOLA DO BARRACÃO</div><h1 class="learn-heading">Aprendizagem</h1><div class="learn-tabs">'+tabs.map(t=>btn(t,'tab','data-tab="'+esc(t)+'" aria-pressed="'+(t===tab)+'"')).join('')+'</div><div class="learn-sync" role="status">Catálogo consultado agora · '+data.songs.length+' pontos <button class="learn-btn" data-act="refresh">↻ Atualizar</button></div><div id="learnContent"></div>';
    const c=root.querySelector('#learnContent');
    if(tab==='Trilha'){
-    const songCard=s=>'<article class="learn-step"><span class="learn-number">'+(s.progress?'✓':'♪')+'</span><div><b>'+esc(s.title)+'</b><small>'+esc(s.singer)+(s.progress?' · Revisão em '+esc(s.progress.due):' · Novo')+'</small></div>'+btn(s.progress?'Revisar':'Estudar','study','data-id="'+esc(s.id)+'"')+'</article>';
-    c.innerHTML='<section class="learn-card"><div class="learn-kicker">CATÁLOGO DO SERVIDOR</div><h2>Novidades e todos os pontos</h2><label>Buscar ponto<input type="search" data-catalog-search placeholder="Nome ou grupo"></label><div data-catalog-results></div></section><section class="learn-card">'+summary(data.stats)+'<p>Escolha um grupo para estudar seus pontos. Cada ponto aprendido vale 20 XP.</p></section><h2 class="learn-heading">Grupos de aprendizagem</h2><div class="learn-groups">'+(data.groups||[]).map(g=>'<section class="learn-card"><h2>'+esc(g.name)+'</h2>'+g.songs.map(songCard).join('')+Array.from({length:2-g.songs.length},()=>'<p class="learn-coming">Em breve · próximo ponto</p>').join('')+((g.more||[]).length?'<details class="learn-more"><summary>Mais pontos ('+g.more.length+')</summary>'+g.more.map(songCard).join('')+'</details>':'')+'</section>').join('')+'</div>';
+    const songCard=s=>'<article class="learn-step"><span class="learn-number">'+(s.progress?'✓':'♪')+'</span><div><b>'+esc(s.title)+'</b><small>'+esc(s.reason||s.singer)+(s.progress?' · Revisão em '+esc(s.progress.due):' · Novo')+'</small></div>'+btn(s.progress?'Revisar':'Estudar','study','data-id="'+esc(s.id)+'"')+'</article>';
+    c.innerHTML='<section class="learn-card learn-recommend"><div class="learn-kicker">PARA VOCÊ</div><h2>Seu próximo estudo</h2>'+((data.recommendations||[]).map(songCard).join('')||'<p>Explore um novo ponto na trilha.</p>')+'</section><section class="learn-card"><div class="learn-kicker">CATÁLOGO DO SERVIDOR</div><h2>Novidades e todos os pontos</h2><label>Buscar ponto<input type="search" data-catalog-search placeholder="Nome ou grupo"></label><div data-catalog-results></div></section><section class="learn-card">'+summary(data.stats)+'<p>Escolha um grupo para estudar seus pontos. Cada ponto aprendido vale 20 XP.</p></section><h2 class="learn-heading">Grupos de aprendizagem</h2><div class="learn-groups">'+(data.groups||[]).map(g=>'<section class="learn-card"><h2>'+esc(g.name)+'</h2>'+g.songs.map(songCard).join('')+Array.from({length:2-g.songs.length},()=>'<p class="learn-coming">Em breve · próximo ponto</p>').join('')+((g.more||[]).length?'<details class="learn-more"><summary>Mais pontos ('+g.more.length+')</summary>'+g.more.map(songCard).join('')+'</details>':'')+'</section>').join('')+'</div>';
     const search=c.querySelector('[data-catalog-search]'),results=c.querySelector('[data-catalog-results]');
     const show=()=>{const q=search.value.trim().toLocaleLowerCase('pt-BR');const matches=data.songs.filter(s=>(s.title+' '+s.category).toLocaleLowerCase('pt-BR').includes(q));
      results.innerHTML=(q?matches:matches.slice(0,8)).map(songCard).join('')||'<p>Nenhum ponto encontrado.</p>';
      if(!q&&matches.length>8)results.insertAdjacentHTML('beforeend','<p>Use a busca para encontrar os outros '+(matches.length-8)+' pontos.</p>')};
     search.oninput=show;show();
    }else if(tab==='Playlist'){renderPlaylist(c)}
+   else if(tab==='Offline'){c.innerHTML='<section class="learn-card"><h2>Ouvir sem internet</h2><p>Confira os arquivos guardados neste dispositivo. A verificação lê os dados locais.</p><button class="learn-primary" data-offline-check>Verificar arquivos</button> <button class="learn-btn" data-offline-sync>Sincronizar e baixar</button><div data-offline-results role="status"></div></section>';
+    const out=c.querySelector('[data-offline-results]');
+    c.querySelector('[data-offline-sync]').onclick=()=>{out.textContent='Sincronização iniciada. Confira novamente ao terminar.';window.CloudSync?.sync()};
+    c.querySelector('[data-offline-check]').onclick=async e=>{e.currentTarget.disabled=true;out.textContent='Verificando…';let good=0;const bad=[];
+     for(const song of data.songs){try{const r=await window.CloudSync?.offlineCheck?.(song.id);if(r===true||r==='true')good++;else bad.push(song.title)}catch(_){bad.push(song.title)}}
+     if(out.isConnected){out.textContent=good+' arquivo(s) disponível(is). '+(bad.length?'Ausentes ou inválidos: '+bad.join(', ')+'.':'Todos os arquivos conferidos.');e.target.disabled=false}
+    };
+   }
    else if(tab==='Conquistas')c.innerHTML='<section class="learn-card"><h2>Suas conquistas</h2><p>Cada escuta completa validada vale 2 XP. As insígnias marcam 10, 50 e 100 escutas do mesmo ponto. Aprender vale 20 XP, salvar uma gravação vale 15 XP e compartilhar vale 5 XP. Até 3 gravações e 3 compartilhamentos pontuam por dia. Revisões valem 5 XP quando estiverem previstas.</p>'+cards(data.stats.badges)+'<h2>Escutas por ponto</h2>'+((data.stats.listenedSongs||[]).map(s=>'<article class="learn-step"><span class="learn-number">'+(s.count>=10?'★':'♪')+'</span><div><b>'+esc(s.title)+'</b><small>'+s.count+' escutas completas · '+(s.count>=100?'Insígnia 100':s.count>=50?'Insígnia 50 · próxima 100':s.count>=10?'Insígnia 10 · próxima 50':'Próxima insígnia 10')+'</small></div></article>').join('')||'<p>Nenhuma escuta completa ainda.</p>')+'<button class="learn-primary" data-go="recordings">Gravar um ponto</button></section>';
    else if(tab==='Ranking')c.innerHTML='<section class="learn-card"><h2>Participação da semana</h2><p>Semana iniciada em '+esc(data.week)+'. Classificação por XP da semana, com pontos aprendidos e escutas completas.</p>'+(data.ranking.map((r,i)=>'<article class="learn-step"><span class="learn-number">'+(i+1)+'</span><div><b>'+esc(r.name)+'</b><small>'+r.weekly+' aprendidos · '+r.weeklyListens+' escutas · '+r.weeklyXp+' XP · Nível '+r.level+'</small></div>'+btn('Perfil','profile','data-id="'+esc(r.id)+'"')+'</article>').join('')||'<p>Ainda não há pontos aprendidos nesta semana.</p>')+'</section>';
    else if(tab==='Perfil')c.innerHTML='<section class="learn-card"><h2>Meu perfil</h2>'+summary(data.stats)+cards(data.stats.badges.filter(b=>b.earned))+'</section>';
@@ -120,7 +131,7 @@ window.MonthlyIcon=()=>'<svg class="monthly-icon" viewBox="0 0 32 32" aria-hidde
     if(startButton)startButton.dataset.id=selected.id;
    };
    window.openLearningPlayer?.(s,[s,...data.songs.filter(x=>x.id!==s.id)]);
-   root.querySelector('#cantoLyrics')?.click();
+
   }
   async function start(id){
    const msg=root.querySelector('#learnMsg');if(msg)msg.textContent='Preparando exercício…';

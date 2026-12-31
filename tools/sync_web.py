@@ -13,7 +13,7 @@ SHARED = (
     "contributions.css", "emblema-hd.png", "enhancements.js", "header-art.svg",
     "intro.js", "knowledge.js", "logo.png", "painel-verde.webp", "qrcode.js",
     "recordings.js", "references.js", "style.css", "timeline.js", "tridente.svg",
-    "update-notice.js", "recovery-ui.js", "learning.js", "learning.css",
+    "update-notice.js", "recovery-ui.js", "learning.js", "learning.css", "practice-tools.js",
 )
 
 def version():

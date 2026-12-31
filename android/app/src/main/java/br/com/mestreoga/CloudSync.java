@@ -28,10 +28,10 @@ public final class CloudSync {
     CloudSync(MainActivity a,LocalRecordings r){activity=a;recordings=r;prefs=a.getSharedPreferences("cloud_sync",Context.MODE_PRIVATE);}
     @JavascriptInterface public boolean configured(){return !prefs.getString("token","").isEmpty();}
     @JavascriptInterface public String accountName(){return prefs.getString("account_name","");}
-    @JavascriptInterface public void logout(){MonthlyNotifications.cancelAll(activity);prefs.edit().remove("token").remove("account_name").apply();event("loggedOut","Sessão encerrada neste aparelho.");}
+    @JavascriptInterface public void logout(){MonthlyNotifications.cancelAll(activity);prefs.edit().remove("token").remove("account_name").remove("verified_at").apply();event("loggedOut","Sessão encerrada neste aparelho.");}
     @JavascriptInterface public void authenticate(final String login,final String password,final String name,final boolean register){if(closed)return;jobs.execute(new Runnable(){public void run(){
         try{JSONObject body=new JSONObject();body.put("login",login==null?"":login.trim());body.put("password",password==null?"":password);if(register)body.put("name",name==null?"":name.trim());
-            HttpURLConnection c=(HttpURLConnection)new URL(BASE+(register?"/api/register":"/api/login")).openConnection();c.setRequestMethod("POST");c.setConnectTimeout(20000);c.setReadTimeout(30000);c.setDoOutput(true);c.setRequestProperty("Content-Type","application/json; charset=utf-8");byte[] bytes=body.toString().getBytes(StandardCharsets.UTF_8);c.setFixedLengthStreamingMode(bytes.length);try(OutputStream out=c.getOutputStream()){out.write(bytes);}int status=c.getResponseCode();String response=read(status>=400?c.getErrorStream():c.getInputStream());if(status!=200&&status!=201)throw new IOException(new JSONObject(response).optString("error","Não foi possível entrar."));JSONObject account=new JSONObject(response);String token=account.getString("token"),accountName=account.optString("name",login==null?"":login.trim());prefs.edit().putString("token",token).putString("account_name",accountName).apply();event("authenticated","Logado com sucesso como "+accountName+".");doSync();
+            HttpURLConnection c=(HttpURLConnection)new URL(BASE+(register?"/api/register":"/api/login")).openConnection();c.setRequestMethod("POST");c.setConnectTimeout(20000);c.setReadTimeout(30000);c.setDoOutput(true);c.setRequestProperty("Content-Type","application/json; charset=utf-8");byte[] bytes=body.toString().getBytes(StandardCharsets.UTF_8);c.setFixedLengthStreamingMode(bytes.length);try(OutputStream out=c.getOutputStream()){out.write(bytes);}int status=c.getResponseCode();String response=read(status>=400?c.getErrorStream():c.getInputStream());if(status!=200&&status!=201)throw new IOException(new JSONObject(response).optString("error","Não foi possível entrar."));JSONObject account=new JSONObject(response);String token=account.getString("token"),accountName=account.optString("name",login==null?"":login.trim());prefs.edit().putString("token",token).putString("account_name",accountName).putLong("verified_at",System.currentTimeMillis()).apply();event("authenticated","Logado com sucesso como "+accountName+".");doSync();
         }catch(Exception e){event("error",e.getMessage()==null?"Não foi possível entrar no servidor.":e.getMessage());}
     }});}
     @JavascriptInterface public void validateSession(){
@@ -44,14 +44,27 @@ public final class CloudSync {
                 c=open("/api/me",token,"GET");int status=c.getResponseCode();
                 if(!token.equals(prefs.getString("token","")))return;
                 if(status==401){prefs.edit().remove("token").remove("account_name").apply();event("sessionRequired","Sessão expirada.");}
-                else if(status==200){JSONObject profile=new JSONObject(read(c.getInputStream()));prefs.edit().putString("account_name",profile.optString("name","Conta")).apply();event("sessionValid","Sessão validada.");}
+                else if(status==200){JSONObject profile=new JSONObject(read(c.getInputStream()));prefs.edit().putString("account_name",profile.optString("name","Conta")).putLong("verified_at",System.currentTimeMillis()).apply();event("sessionValid","Sessão validada.");}
                 else event("sessionUnavailable","Servidor indisponível.");
-            }catch(Exception e){event("sessionUnavailable","Falha de conexão.");}
+            }catch(Exception e){
+                long age=System.currentTimeMillis()-prefs.getLong("verified_at",0);
+                if(token.equals(prefs.getString("token",""))&&age>=0&&age<7L*86400000L)event("sessionOffline","Sessão local em modo offline.");
+                else event("sessionUnavailable","Falha de conexão.");
+            }
             finally{if(c!=null)c.disconnect();}
         });
     }
     @JavascriptInterface public void sync(){if(closed)return;jobs.execute(new Runnable(){public void run(){doSync();}});}
     @JavascriptInterface public void browse(){if(closed)return;jobs.execute(new Runnable(){public void run(){try{HttpURLConnection c=open("/api/catalog","", "GET");if(c.getResponseCode()!=200)throw new IOException("Catálogo temporariamente indisponível.");JSONObject data=new JSONObject(read(c.getInputStream()));JSONObject e=new JSONObject();e.put("type","catalog");e.put("songs",data.optJSONArray("songs")==null?new JSONArray():data.getJSONArray("songs"));activity.notifyCloud(e.toString());}catch(Exception ex){event("error",ex.getMessage()==null?"Não foi possível carregar os cantos publicados.":ex.getMessage());}}});}
+    @JavascriptInterface public boolean offlineCheck(String id){
+        if(id==null||!id.matches("[a-f0-9]{32}"))return false;
+        File f=recordings.audioFile(id);
+        if(f==null||!f.isFile()||f.length()<44)return false;
+        try(DataInputStream in=new DataInputStream(new FileInputStream(f))){
+            byte[] h=new byte[12];in.readFully(h);
+            return h[0]=='R'&&h[1]=='I'&&h[2]=='F'&&h[3]=='F'&&h[8]=='W'&&h[9]=='A'&&h[10]=='V'&&h[11]=='E';
+        }catch(IOException e){return false;}
+    }
     @JavascriptInterface public String streamUrl(String id){if(id==null||!id.matches("[a-f0-9]{32}"))return "";return BASE+"/api/songs/"+id+"/audio?format=aac";}
     @JavascriptInterface public void details(final String id){if(closed||id==null||!id.matches("[a-f0-9]{32}"))return;jobs.execute(new Runnable(){public void run(){try{HttpURLConnection c=open("/api/songs/"+id,"","GET");if(c.getResponseCode()!=200)throw new IOException("Letra indisponível.");JSONObject data=new JSONObject(read(c.getInputStream()));JSONObject event=new JSONObject();event.put("type","songDetails");event.put("songId",id);event.put("song",data);activity.notifyCloud(event.toString());}catch(Exception e){event("error","Não foi possível carregar os versos deste canto.");}}});}
     private void doSync(){

@@ -11,6 +11,7 @@ BACK=$(mktemp -d /var/backups/ase-qwen-XXXXXX)
 cp -a "$APP/server.py" "$BACK/server.py"
 cp -a "$APP/web/index.html" "$BACK/index.html"
 cp -a "$APP/web/app.js" "$BACK/app.js"
+cp -a "$APP/web/style.css" "$BACK/style.css"
 changed=0
 rollback(){
   rc=$?; trap - EXIT
@@ -19,6 +20,7 @@ rollback(){
     install -m 644 "$BACK/server.py" "$APP/server.py"
     install -m 644 "$BACK/index.html" "$APP/web/index.html"
     install -m 644 "$BACK/app.js" "$APP/web/app.js"
+    install -m 644 "$BACK/style.css" "$APP/web/style.css"
     systemctl restart "$SERVICE" || true
   fi
   exit "$rc"
@@ -28,6 +30,7 @@ changed=1
 install -m 644 server.py "$APP/server.py"
 install -m 644 index.html "$APP/web/index.html"
 install -m 644 app.js "$APP/web/app.js"
+install -m 644 style.css "$APP/web/style.css"
 systemctl restart "$SERVICE"
 ready=0
 for i in $(seq 1 30); do

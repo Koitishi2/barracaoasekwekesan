@@ -190,6 +190,20 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(rows[0]["words"][0]["start"],0.1)
         self.assertEqual(json.loads(request.call_args.args[0].data)["model"],"qwen-audio-3.1-asr-flash")
 
+    def test_health_is_admin_only_and_does_not_expose_keys(self):
+        member=self.member('Saude')['token']
+        self.assertEqual(self.call('/api/admin/transcription-health','POST',member)[0],403)
+        server.save_transcription_keys(self.root,{'primaryKey':'fake-google-key-123456789012345','qwenKey':'fake-qwen-key-123456789012345','qwenWorkspace':'workspace-123','qwenRegion':'singapore'})
+        class Reply:
+            def __enter__(self):return self
+            def __exit__(self,*args):pass
+            def read(self,*args):return b'{}'
+        with patch.object(server,'urlopen',return_value=Reply()):
+            code,_,body=self.call('/api/admin/transcription-health','POST',self.admin)
+        self.assertEqual(code,200);self.assertNotIn(b'fake-google',body);self.assertNotIn(b'fake-qwen',body)
+        data=json.loads(body);self.assertEqual(data['qwen']['state'],'online');self.assertEqual(data['gemini']['state'],'online');self.assertEqual(data['geminiFallback']['state'],'unconfigured')
+        server.save_transcription_keys(self.root,{'clear':True})
+
     def test_review_queue_admin_and_revision(self):
         sid="d"*32;meta={"title":"Revisão de teste","singer":"Voz","category":"Exu","duration":1,"rows":[{"start":0,"end":1,"text":"Exu","words":[]}]}
         with server.connect(self.root) as db:
@@ -219,6 +233,10 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(self.call("/api/songs/"+sid,"PATCH",created["token"],json.dumps(changed).encode(),{"If-Match":"1"})[0],403)
         code,_,body=self.call("/api/songs/"+sid,"PATCH",admin["token"],json.dumps(changed).encode(),{"If-Match":"1"})
         self.assertEqual(code,200);saved=json.loads(self.call("/api/songs/"+sid,token=admin["token"])[2]);self.assertEqual(saved["title"],"Nome corrigido");self.assertEqual(saved["rows"][0]["text"],"transcrição corrigida")
+        history='/api/admin/songs/'+sid+'/history'
+        self.assertEqual(self.call(history,token=created['token'])[0],403)
+        code,_,body=self.call(history,token=admin['token']);self.assertEqual(code,200)
+        self.assertEqual(json.loads(body)['versions'][0]['metadata']['title'],'Nome antigo')
         self.assertEqual(self.call("/api/songs/"+sid,"DELETE",created["token"],headers={"If-Match":"2"})[0],403)
         self.assertEqual(self.call("/api/songs/"+sid,"DELETE",admin["token"],headers={"If-Match":"2"})[0],200)
 

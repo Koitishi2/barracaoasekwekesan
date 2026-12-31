@@ -3,6 +3,7 @@
 import argparse, base64, hashlib, hmac, json, math, os, re, secrets, shutil, sqlite3
 import struct, subprocess, tempfile, threading, time, uuid, wave
 import transcription_quality
+from concurrent.futures import ThreadPoolExecutor
 import contributions
 import recovery
 import learning
@@ -22,6 +23,8 @@ UPLOADS = threading.BoundedSemaphore(3)
 TRANSCRIPTIONS = threading.BoundedSemaphore(2)
 TRANSCRIBE_LOCK = threading.Lock()
 TRANSCRIBE_REQUESTS = {}
+SERVICE_CHECKS = {}
+SERVICE_CHECK_LOCK = threading.Lock()
 AUTH_ATTEMPTS = {}
 AUTH_LOCK = threading.Lock()
 SUGGESTION_ATTEMPTS = {}
@@ -69,6 +72,8 @@ def initialize(root):
         CREATE TABLE IF NOT EXISTS service_settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS song_reviews(song_id TEXT PRIMARY KEY REFERENCES songs(id),
           status TEXT NOT NULL DEFAULT 'pending', created INTEGER NOT NULL, reviewed INTEGER, reviewer TEXT);
+        CREATE TABLE IF NOT EXISTS song_revision_history(song_id TEXT NOT NULL REFERENCES songs(id),
+          revision INTEGER NOT NULL, metadata TEXT NOT NULL, saved INTEGER NOT NULL, PRIMARY KEY(song_id,revision));
         CREATE TABLE IF NOT EXISTS song_suggestions(id TEXT PRIMARY KEY, song_id TEXT NOT NULL, body TEXT NOT NULL, created REAL NOT NULL, status TEXT NOT NULL DEFAULT 'pending');
         """)
         columns={row[1] for row in db.execute("PRAGMA table_info(users)")}
@@ -162,6 +167,42 @@ def transcription_status(root):
     keys=transcription_keys(root)
     return {"provider":"Qwen / Gemini","model":"qwen-audio-3.1-asr-flash","primary":key_status(keys["gemini_primary"]),"fallback":key_status(keys["gemini_fallback"]),
             "qwen":key_status(keys["qwen_key"]),"qwenWorkspace":keys["qwen_workspace"],"qwenRegion":keys["qwen_region"]}
+
+
+def check_transcription_services(root):
+    keys=transcription_keys(root)
+    regions={'singapore':'ap-southeast-1','frankfurt':'eu-central-1','beijing':'cn-beijing'}
+    workspace=keys['qwen_workspace']; region=keys['qwen_region']
+    def check(item):
+        name,key=item
+        if not key:return name,{'state':'unconfigured','message':'Não configurada'}
+        if name=='qwen' and (not re.fullmatch(r'[A-Za-z0-9-]{3,100}',workspace or '') or region not in regions):
+            return name,{'state':'unconfigured','message':'Configure workspace e região'}
+        cache_key=hashlib.sha256((name+key+workspace+region).encode()).hexdigest()
+        with SERVICE_CHECK_LOCK:
+            cached=SERVICE_CHECKS.get(cache_key)
+            if cached and time.time()-cached[0]<60:return name,cached[1]
+        if name=='qwen':
+            url=f'https://{workspace}.{regions[region]}.maas.aliyuncs.com/api/v1/models'
+            headers={'Authorization':'Bearer '+key}
+        else:
+            url='https://generativelanguage.googleapis.com/v1beta/models/gemini-transcribe-1'
+            headers={'x-goog-api-key':key}
+        try:
+            with urlopen(Request(url,headers=headers),timeout=10) as response:
+                response.read(1024)
+            result={'state':'online','message':'Online · chave aceita'}
+        except HTTPError as e:
+            message='Chave ou acesso recusado' if e.code in (401,403) else ('Limite de uso atingido' if e.code==429 else 'API indisponível')
+            result={'state':'error','message':message}
+        except (URLError,TimeoutError,OSError):result={'state':'error','message':'Sem conexão com a API'}
+        result['checkedAt']=int(time.time())
+        with SERVICE_CHECK_LOCK:
+            if len(SERVICE_CHECKS)>100:SERVICE_CHECKS.clear()
+            SERVICE_CHECKS[cache_key]=(time.time(),result)
+        return name,result
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        return dict(pool.map(check,[('qwen',keys['qwen_key']),('gemini',keys['gemini_primary']),('geminiFallback',keys['gemini_fallback'])]))
 
 
 def _gemini_json(request, timeout=100):
@@ -528,6 +569,12 @@ class Handler(BaseHTTPRequestHandler):
             with connect(self.server.root) as db:
                 rows=db.execute("SELECT s.id,s.metadata,s.revision,r.created FROM song_reviews r JOIN songs s ON s.id=r.song_id WHERE r.status='pending' AND s.active=1 ORDER BY r.created DESC").fetchall()
             return self.reply(200,{"reviews":[{"id":r["id"],"title":json.loads(r["metadata"]).get("title",""),"revision":r["revision"],"created":r["created"]} for r in rows]})
+        history=re.fullmatch(r'/api/admin/songs/([a-f0-9]{32})/history',path)
+        if history:
+            if not self.require(admin=True):return
+            with connect(self.server.root) as db:
+                rows=db.execute('SELECT revision,metadata,saved FROM song_revision_history WHERE song_id=? ORDER BY revision DESC LIMIT 10',(history[1],)).fetchall()
+            return self.reply(200,{'versions':[{'revision':r['revision'],'saved':r['saved'],'metadata':json.loads(r['metadata'])} for r in rows]})
         if path == "/api/admin/suggestions":
             if not self.require(admin=True):return
             with connect(self.server.root) as db:
@@ -684,6 +731,8 @@ class Handler(BaseHTTPRequestHandler):
         if not user:
             return
         try:
+            if path == '/api/admin/transcription-health':
+                return self.reply(200,check_transcription_services(self.server.root))
             if path == "/api/admin/transcription-keys":
                 data=json.loads(self.read_exact(self.length(4096)))
                 save_transcription_keys(self.server.root,data)
@@ -854,6 +903,7 @@ class Handler(BaseHTTPRequestHandler):
                 validate_rows(meta["rows"],meta["duration"])
                 meta["streamSha256"]=current.get("streamSha256","");meta["streamBytes"]=current.get("streamBytes",0)
                 revision=old["revision"]+1
+                db.execute('INSERT OR IGNORE INTO song_revision_history(song_id,revision,metadata,saved) VALUES(?,?,?,?)',(m[1],old['revision'],old['metadata'],int(time.time())))
                 db.execute("UPDATE songs SET metadata=?,revision=?,updated=? WHERE id=?",(json.dumps(meta,ensure_ascii=False),revision,int(time.time()),m[1]))
                 db.execute("INSERT INTO song_reviews(song_id,status,created) VALUES(?,'pending',?) ON CONFLICT(song_id) DO UPDATE SET status='pending',created=excluded.created,reviewed=NULL,reviewer=NULL",(m[1],int(time.time())))
             return self.reply(200,{"id":m[1],"revision":revision})

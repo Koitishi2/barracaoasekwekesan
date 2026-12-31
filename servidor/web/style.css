@@ -39,3 +39,8 @@ body main button:active,body main .download-button:active{transform:scale(.97)}
 .timing-editor{border:1px solid #715175;border-radius:12px;padding:.8rem}.timing-editor summary{cursor:pointer;color:var(--gold);font-weight:700}.timing-editor audio{width:100%;margin:.5rem 0}.timing-controls{display:flex;flex-wrap:wrap;gap:.4rem}.timing-editor select{max-width:100%}
 
 .karaoke .lyrics.current{color:#ffe7aa;text-shadow:0 0 7px #ffe897,0 0 18px #e5a33c}
+
+.review-player{display:grid;gap:.6rem;margin:.8rem 0}
+.review-player audio{width:100%;min-width:0}
+.review-player .karaoke{min-height:125px;display:flex;flex-direction:column;justify-content:center;align-items:center}
+.review-player .karaoke .lyrics{font-size:clamp(1.15rem,3vw,1.65rem)}

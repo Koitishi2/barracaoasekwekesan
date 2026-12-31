@@ -101,11 +101,35 @@ async function refresh(){
  $('status').textContent=songs.length+' canto(s) no servidor.';
 }
 
-function createTimingEditor(songId,initialRows,duration){
+function createReviewPlayer(songId){
+ const box=text('div','','review-player'),audio=document.createElement('audio'),stage=text('div','','karaoke'),label=text('small','Carregando letra ao reproduzir…','muted'),line=text('p','','lyrics');
+ audio.controls=true;audio.preload='none';audio.src='/api/songs/'+songId+'/audio?format=aac';
+ audio.addEventListener('error',()=>{if(audio.src.includes('format=aac'))audio.src='/api/songs/'+songId+'/audio'});
+ const mode=text('p','Versão publicada','muted');stage.append(mode,label,line);box.append(stage,audio);
+ let original=[],rows=[],frame=0,last=-2,loaded=false,loading=null;
+ const choices=text('div','','timing-controls');choices.hidden=true;box.append(choices);
+ function render(){const t=audio.currentTime,index=rows.findIndex(r=>t>=r.start&&t<r.end);
+  if(index!==last){last=index;line.replaceChildren();label.textContent=index>=0?'Verso '+(index+1)+' de '+rows.length:'Intervalo';
+   if(index<0)line.textContent='♪';else if(rows[index].words?.length)rows[index].words.forEach(w=>line.append(text('span',w.word+' ')));else line.textContent=rows[index].text;}
+  if(index>=0&&rows[index].words?.length)[...line.children].forEach((el,i)=>{const w=rows[index].words[i];el.classList.toggle('current',t>=w.start&&t<w.end)});
+  if(!audio.paused)frame=requestAnimationFrame(render);
+ }
+ function show(next){rows=next||[];last=-2;cancelAnimationFrame(frame);render()}
+ async function load(){if(loaded)return;if(!loading)loading=api('/api/songs/'+songId).then(r=>r.json()).then(meta=>{original=meta.rows||[];loaded=true;show(original)}).catch(()=>{label.textContent='Falha ao carregar a letra.';loading=null;throw Error('Falha ao carregar a letra.')});return loading}
+ audio.addEventListener('play',()=>{load().then(()=>{cancelAnimationFrame(frame);render()}).catch(()=>audio.pause())});
+ audio.addEventListener('pause',()=>cancelAnimationFrame(frame));audio.addEventListener('seeked',()=>{cancelAnimationFrame(frame);render()});
+ function preview(next){choices.hidden=false;choices.replaceChildren();
+  for(const [name,data] of [['Comparar versão atual',original],['Ouvir prévia nova',next]]){const b=text('button',name);b.type='button';b.onclick=()=>{mode.textContent=data===original?'Versão publicada':'Prévia · ainda não salva';show(data)};choices.append(b)}
+  mode.textContent='Prévia · ainda não salva';show(next);
+ }
+ return {box,audio,load,preview,show,clearPreview:()=>{choices.hidden=true;mode.textContent='Versão publicada';show(original)},stop:()=>{audio.pause();cancelAnimationFrame(frame)}};
+}
+
+function createTimingEditor(songId,initialRows,duration,sharedAudio){
  const box=document.createElement('details');box.className='timing-editor';
  box.append(text('summary','Ajustar tempos dos versos'));
  box.append(text('p','Ouça o trecho e marque o início e o fim de cada verso. Alterar um tempo remove o destaque automático por palavra.','muted'));
- const audio=document.createElement('audio');audio.controls=true;audio.preload='none';box.append(audio);
+ const audio=sharedAudio||document.createElement('audio');audio.controls=true;audio.preload='none';if(!sharedAudio)box.append(audio);
  const select=document.createElement('select');select.setAttribute('aria-label','Verso para ajustar');box.append(select);
  const start=document.createElement('input'),end=document.createElement('input');
  for(const input of [start,end]){input.type='number';input.min='0';input.max=String(duration);input.step='any'}
@@ -124,9 +148,9 @@ function createTimingEditor(songId,initialRows,duration){
  button('Marcar início',()=>{if(audio.getAttribute('src')&&times[index]){start.value=String(Math.round(audio.currentTime*100)/100);store()}});
  button('Marcar fim',()=>{if(audio.getAttribute('src')&&times[index]){end.value=String(Math.round(audio.currentTime*100)/100);store()}});
  const status=text('p','','muted');status.setAttribute('role','status');box.append(controls,status);
- box.addEventListener('toggle',()=>{if(!box.open)audio.pause()});
+ box.addEventListener('toggle',()=>{if(!box.open&&!sharedAudio)audio.pause()});
  reset(initialRows);
- return {box,reset,values:()=>{store();return times},stop:()=>{audio.pause();audio.removeAttribute('src');audio.load()}};
+ return {box,reset,values:()=>{store();return times},stop:()=>{audio.pause();if(!sharedAudio){audio.removeAttribute('src');audio.load()}}};
 }
 
 async function editSong(song,card){
@@ -141,17 +165,41 @@ async function editSong(song,card){
   const lyrics=document.createElement('textarea');lyrics.value=oldRows.map(r=>r.text||'').join('\n');lyrics.rows=Math.min(14,Math.max(5,oldRows.length));lyrics.maxLength=30000;
   const lyricsHelp=text('small',oldRows.length?'Edite um verso por linha. Quando houver marcação por palavra, o karaokê acompanha o áudio.':'Este áudio ainda não tem versos transcritos.','muted');
   lyricsLabel.append(lyrics,lyricsHelp);form.append(lyricsLabel);
-  const timingEditor=createTimingEditor(song.id,oldRows,Number(meta.duration));form.append(timingEditor.box);
+  if(card.reviewPlayer)await card.reviewPlayer.load();
+  const timingEditor=createTimingEditor(song.id,oldRows,Number(meta.duration),card.reviewPlayer?.audio);form.append(timingEditor.box);
   const noteLabel=document.createElement('label');noteLabel.textContent='Texto complementar';const notes=document.createElement('textarea');notes.value=meta.notes||'';notes.maxLength=30000;notes.rows=5;noteLabel.append(notes);form.append(noteLabel);
-  const save=text('button','Salvar alterações'),cancel=text('button','Cancelar'),transcribe=text('button','Transcrever áudio com a IA principal');save.type='submit';cancel.type='button';cancel.onclick=()=>{timingEditor.stop();form.remove()};transcribe.type='button';transcribe.onclick=async()=>{transcribe.disabled=true;transcribe.textContent='Transcrevendo para revisão…';try{const response=await api('/api/songs/'+song.id+'/transcribe',{method:'POST',headers:{'If-Match':String(meta.revision)}});const preview=await response.json();if(!Array.isArray(preview.rows)||!preview.rows.length)throw Error('A transcrição veio vazia.');oldRows=preview.rows;timingEditor.reset(oldRows);lyrics.value=oldRows.map(r=>r.text).join('\n');lyrics.disabled=false;lyricsHelp.textContent='Prévia automática. Confira o áudio e os versos antes de salvar.';transcribe.textContent='Gerar outra prévia'}catch(err){error(err);transcribe.textContent='Transcrever áudio com a IA principal'}finally{transcribe.disabled=false}};form.append(save,transcribe,cancel);
+  const save=text('button','Salvar alterações'),cancel=text('button','Cancelar'),transcribe=text('button','Transcrever áudio com a IA principal');save.type='submit';cancel.type='button';cancel.onclick=()=>{timingEditor.stop();card.reviewPlayer?.clearPreview();form.remove()};transcribe.type='button';transcribe.onclick=async()=>{transcribe.disabled=true;transcribe.textContent='Transcrevendo para revisão…';try{const response=await api('/api/songs/'+song.id+'/transcribe',{method:'POST',headers:{'If-Match':String(meta.revision)}});const preview=await response.json();if(!Array.isArray(preview.rows)||!preview.rows.length)throw Error('A transcrição veio vazia.');oldRows=preview.rows;card.reviewPlayer?.preview(oldRows);timingEditor.reset(oldRows);lyrics.value=oldRows.map(r=>r.text).join('\n');lyrics.disabled=false;lyricsHelp.textContent='Prévia '+(preview.engine||'automática')+'. Compare no player e confira os versos antes de salvar. A versão publicada continua intacta.';transcribe.textContent='Gerar outra prévia'}catch(err){error(err);transcribe.textContent='Transcrever áudio com a IA principal'}finally{transcribe.disabled=false}};if(card.reviewPlayer){
+   const previewEdit=text('button','Pré-visualizar ajustes');previewEdit.type='button';
+   previewEdit.onclick=()=>{try{const lines=lyrics.value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+    const rows=KaraokeTiming.apply(oldRows,lines,timingEditor.values(),Number(meta.duration));card.reviewPlayer.preview(rows);
+   }catch(e){error(e)}};
+   const history=text('button','Ver versões anteriores');history.type='button';
+   history.onclick=async()=>{try{const {versions}=await (await api('/api/admin/songs/'+song.id+'/history')).json();
+    historyBox.replaceChildren();if(!versions.length){historyBox.append(text('p','Nenhuma versão anterior salva.','muted'));return}
+    for(const v of versions){const b=text('button','Carregar revisão '+v.revision+' · '+new Date(v.saved*1000).toLocaleString('pt-BR'));b.type='button';
+     b.onclick=()=>{oldRows=v.metadata.rows||[];lyrics.value=oldRows.map(r=>r.text).join('\n');timingEditor.reset(oldRows);card.reviewPlayer.preview(oldRows);lyricsHelp.textContent='Versão anterior carregada como rascunho. Salve somente após conferir.'};historyBox.append(b)}
+   }catch(e){error(e)}};
+   const historyBox=text('div','','timing-controls');form.append(previewEdit,history,historyBox);
+  }
+  form.append(save,transcribe,cancel);
   form.onsubmit=async e=>{e.preventDefault();clear();try{const lines=lyrics.value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
    const rows=KaraokeTiming.apply(oldRows,lines,timingEditor.values(),Number(meta.duration));await api('/api/songs/'+song.id,{method:'PATCH',headers:{'Content-Type':'application/json','If-Match':String(meta.revision)},body:JSON.stringify({...meta,title:title.value.trim(),singer:singer.value.trim(),category:category.value,rows,notes:notes.value})});timingEditor.stop();form.remove();await refresh();await loadReviewQueue()}catch(err){error(err)}};
   card.append(form);
  }catch(e){error(e)}
 }
 async function loadSuggestions(){const box=$('suggestions');if(!box)return;try{const {suggestions}=await (await api('/api/admin/suggestions')).json();box.replaceChildren();if(!suggestions.length){box.append(text('p','Nenhuma sugestão pendente.','muted'));return}for(const s of suggestions){const card=text('article','','suggestion-card');card.append(text('b',s.title||'Canto'),text('p',s.body));const button=text('button','Marcar como revisada');button.type='button';button.onclick=async()=>{button.disabled=true;try{await api('/api/admin/suggestions/'+s.id,{method:'PATCH'});await loadSuggestions()}catch(e){error(e);button.disabled=false}};card.append(button);box.append(card)}}catch(e){box.replaceChildren(text('p',e.message,'muted'))}}function showKeyStatus(s){$('keyStatus').textContent='Qwen · '+(s.qwen.configured?s.qwen.hint:'chave não configurada')+' · Gemini reserva · '+(s.primary.configured?s.primary.hint:'não configurada');$('qwenWorkspace').value=s.qwenWorkspace||'';$('qwenRegion').value=s.qwenRegion||'singapore'}
-async function loadGeminiKeys(){try{showKeyStatus(await (await api('/api/admin/transcription-keys')).json())}catch(e){$('keyStatus').textContent=e.message}}
-async function saveGeminiKeys(data){try{const r=await api('/api/admin/transcription-keys',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});showKeyStatus(await r.json());$('geminiPrimary').value='';$('geminiFallback').value='';$('qwenKey').value=''}catch(e){$('keyStatus').textContent=e.message}}
+async function checkServices(){
+ const box=$('serviceHealth'),button=$('checkServices');if(!box||!button||button.disabled)return;
+ button.disabled=true;box.replaceChildren(text('p','Verificando APIs…'));
+ try{const data=await (await api('/api/admin/transcription-health',{method:'POST'})).json();box.replaceChildren();
+ for(const [key,label] of [['qwen','Qwen · principal'],['gemini','Gemini · reserva'],['geminiFallback','Gemini · segunda chave']]){
+  const item=data[key]||{state:'error',message:'Sem resposta'},icon=item.state==='online'?'🟢':item.state==='unconfigured'?'🟡':'🔴';
+  box.append(text('p',icon+' '+label+' — '+item.message+(item.checkedAt?' · '+new Date(item.checkedAt*1000).toLocaleString('pt-BR'):'')));
+ }}catch(e){box.replaceChildren(text('p','🔴 Não foi possível verificar as APIs.'))}finally{button.disabled=false}
+}
+$('checkServices').onclick=checkServices;
+async function loadGeminiKeys(){try{showKeyStatus(await (await api('/api/admin/transcription-keys')).json());checkServices()}catch(e){$('keyStatus').textContent=e.message}}
+async function saveGeminiKeys(data){try{const r=await api('/api/admin/transcription-keys',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});showKeyStatus(await r.json());checkServices();$('geminiPrimary').value='';$('geminiFallback').value='';$('qwenKey').value=''}catch(e){$('keyStatus').textContent=e.message}}
 async function enterAccount(path,data){clear();try{
  const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),cache:'no-store'});
  const result=await response.json();if(!response.ok)throw Error(result.error||'Não foi possível entrar.');token=result.token;
@@ -189,11 +237,11 @@ async function loadReviewQueue(){
   if(tab)tab.textContent='Revisões ('+reviews.length+')';
   if(reviewCount>=0&&reviews.length>reviewCount){const n=text('p','Nova revisão recebida. Abra a aba Revisões.','review-notice');n.setAttribute('role','status');$('status').after(n);setTimeout(()=>n.remove(),10000)}
   reviewCount=reviews.length;
-  const box=$('reviewQueue');if(box.querySelector('.song-edit'))return;
-  box.replaceChildren();$('reviewStatus').textContent=reviews.length+' revisão(ões) pendente(s).';
+  const box=$('reviewQueue'),signature=JSON.stringify(reviews.map(r=>[r.id,r.revision]));if(box.dataset.signature===signature||box.querySelector('.song-edit')||[...box.querySelectorAll('audio')].some(a=>!a.paused))return;box.dataset.signature=signature;
+  box.querySelectorAll('audio').forEach(a=>a.pause());box.replaceChildren();$('reviewStatus').textContent=reviews.length+' revisão(ões) pendente(s).';
   for(const r of reviews){
    const card=text('article','','suggestion-card');card.append(text('h3',r.title),text('p','Recebido em '+new Date(r.created*1000).toLocaleString('pt-BR'),'muted'));
-   const audio=document.createElement('audio');audio.controls=true;audio.preload='none';audio.src='/api/songs/'+r.id+'/audio?format=aac';card.append(audio);
+   const player=createReviewPlayer(r.id);card.reviewPlayer=player;card.append(player.box);
    const edit=text('button','Revisar texto e tempos');edit.type='button';edit.onclick=()=>editSong(r,card);
    const approve=text('button','Confirmar revisão');approve.type='button';approve.onclick=async()=>{if(card.querySelector('.song-edit')){error(Error('Salve ou cancele a edição antes de confirmar.'));return}if(!confirm('Confirmar que o texto e os tempos foram conferidos com o áudio?'))return;try{await api('/api/admin/reviews/'+r.id,{method:'PATCH',headers:{'If-Match':String(r.revision)}});await loadReviewQueue()}catch(e){error(e);await loadReviewQueue()}};
    card.append(edit,approve);box.append(card);

@@ -29,7 +29,7 @@ public final class ContributionsBridge {
                 if(!recovery&&!learning&&(path==null||!path.matches("/api/contributions/(me|report|intent|pix|reminders/read|admin/(list|user|payment|pix|deadline|remove|receipt|history|import|person-deadline))(\\?[a-zA-Z0-9=&%-]*)?")))throw new IOException("Rota inválida.");
                 String token=cloud.sessionToken();if(token.isEmpty()&&(!recovery||!path.startsWith("/api/recovery/reset/")))throw new IOException("Entre na sua conta.");
                 c=(HttpURLConnection)new URL("https://cantos.umaamigaarquiteta.cloud"+path).openConnection();
-                c.setConnectTimeout(12000);c.setReadTimeout(20000);c.setUseCaches(false);
+                c.setConnectTimeout(12000);c.setReadTimeout(path.contains("/admin/receipt")?65000:20000);c.setUseCaches(false);
                 if(!token.isEmpty())c.setRequestProperty("Authorization","Bearer "+token);c.setRequestProperty("Accept","application/json");
                 if(body!=null&&!body.isEmpty()){
                     byte[] bytes=body.getBytes(StandardCharsets.UTF_8);if(bytes.length>3*1024*1024)throw new IOException("Dados muito grandes.");
@@ -43,6 +43,22 @@ public final class ContributionsBridge {
             }catch(Exception ignored){}finally{if(c!=null)c.disconnect();}
             activity.contributionResult(id,status,result);
         });
+    }
+    @JavascriptInterface public boolean openBank(String bank){
+        String pkg;
+        if("nubank".equals(bank))pkg="com.nu.production";
+        else if("bb".equals(bank))pkg="br.com.bb.android";
+        else if("caixa".equals(bank))pkg="br.gov.caixa.superapp";
+        else if("itau".equals(bank))pkg="com.itau";
+        else if("bradesco".equals(bank))pkg="com.bradesco";
+        else if("santander".equals(bank))pkg="com.santander.app";
+        else return false;
+        try{
+            android.content.Intent intent=activity.getPackageManager().getLaunchIntentForPackage(pkg);
+            if(intent==null)return false;
+            activity.runOnUiThread(()->{try{activity.startActivity(intent);}catch(Exception ignored){}});
+            return true;
+        }catch(Exception e){return false;}
     }
     @JavascriptInterface public void copy(String value){
         if(value==null||value.length()>1000)return;

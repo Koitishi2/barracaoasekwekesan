@@ -18,6 +18,28 @@
   const call=async(path,body)=>api('/api/contributions/'+path,body);
   const fail=e=>{message.textContent=e.message||'Não foi possível concluir.'};
   const run=fn=>async()=>{try{await fn()}catch(e){fail(e)}};
+  function receiptButton(uid,mon,amountInput,dateInput,target){
+   return button('Ler comprovante Pix',run(async()=>{
+    const f=await call('admin/receipt?id='+encodeURIComponent(uid)+'&month='+mon);
+    const a=f.analysis||{};
+    target.replaceChildren();
+    const info=el('p',a.available?
+      'Beneficiário '+(a.beneficiaryMatch?'identificado':'não confirmado')+
+      ' · Valor '+(a.amount?'R$ '+a.amount+',00':'não identificado')+
+      ' · Data '+(a.date?a.date.split('-').reverse().join('/'):'não identificada'):
+      'Leitura indisponível. Confira manualmente.','contrib-muted');
+    target.append(info);
+    for(const warning of a.warnings||[])target.append(el('p',warning,'contrib-muted'));
+    if(a.suggested){
+     amountInput.value=String(a.amount);dateInput.value=a.date;
+     target.append(el('p','Dados preenchidos para revisão. Confira o crédito no extrato antes de confirmar.','contrib-muted'));
+    }
+    const bytes=Uint8Array.from(atob(f.data),x=>x.charCodeAt(0));
+    const url=URL.createObjectURL(new Blob([bytes],{type:f.mime}));
+    const link=el('a','Abrir comprovante original');link.href=url;link.download='comprovante.'+({'application/pdf':'pdf','image/png':'png','image/jpeg':'jpg'}[f.mime]||'bin');
+    target.append(link);
+   }),'contrib-secondary');
+  }
   function card(title,subtitle=''){const c=el('section','','contrib-card');c.append(el('h2',title));if(subtitle)c.append(el('p',subtitle,'contrib-muted'));return c}
   async function load(){
    const ticket=++serial;
@@ -87,13 +109,32 @@
    if(state.pix){
     const box=el('div','','contrib-pix'),qr=el('div','','contrib-qr');
     let payload=state.pix.payloads[String(amount)]||null;
-    const copy=button('Copiar Pix e registrar tentativa',run(async()=>{
+    const picker=el('div','','contrib-bank-picker');picker.hidden=true;
+    const banks=[['nubank','Nubank'],['bb','Banco do Brasil'],['caixa','Caixa'],['itau','Itaú'],['bradesco','Bradesco'],['santander','Santander'],['other','Outro banco']];
+    const [bankField,bank]=select('Banco para pagar',banks,'nubank');
+    const copyPix=async()=>{
      if(!payload)throw Error('Aguarde a geração do Pix.');
-     await call('intent',{month,amount});
      if(window.copyContributionPix)await window.copyContributionPix(payload);
-     else await navigator.clipboard.writeText(payload);
-     message.textContent='Intenção registrada. Código Pix copiado.';
+     else if(navigator.clipboard)await navigator.clipboard.writeText(payload);
+     else throw Error('Cópia indisponível neste navegador.');
+     await call('intent',{month,amount});
+    };
+    const copy=button('Escolher banco e copiar Pix',()=>{
+     picker.hidden=!picker.hidden;copy.setAttribute('aria-expanded',String(!picker.hidden));
+    });
+    copy.setAttribute('aria-expanded','false');
+    const launch=button('Copiar Pix e abrir banco',run(async()=>{
+     await copyPix();
+     let opened=false;
+     if(window.ContributionsBridge&&typeof ContributionsBridge.openBank==='function'&&bank.value!=='other'){
+      opened=ContributionsBridge.openBank(bank.value);
+     }
+     message.textContent=opened?'Pix copiado. Cole em Pix Copia e Cola no banco e confirme por lá.':'Pix copiado. Abra '+banks.find(b=>b[0]===bank.value)[1]+' manualmente e use Pix Copia e Cola.';
     }));
+    const onlyCopy=button('Somente copiar Pix',run(async()=>{
+     await copyPix();message.textContent='Pix copiado. Abra seu banco e cole em Pix Copia e Cola.';
+    }),'contrib-secondary');
+    picker.append(bankField,launch,onlyCopy,el('p','A confirmação acontece no aplicativo do banco. No navegador, abra o banco manualmente.','contrib-muted'));
     const paint=()=>{try{const code=qrcode(0,'M');code.addData(payload);code.make();qr.innerHTML=code.createSvgTag(4,4)}catch(e){qr.textContent='QR indisponível'}};
     if(payload)paint();else{
      copy.disabled=true;qr.textContent='Gerando Pix…';
@@ -104,7 +145,7 @@
      }).catch(e=>{qr.textContent='Não foi possível gerar o Pix.';fail(e)});
     }
     box.append(qr,el('b','Pix · '+state.pix.merchant),el('p','Escaneie o QR Code ou copie o código Pix.','contrib-muted'));
-    box.append(copy);
+    box.append(copy,picker);
     c.append(box);
    }else c.append(el('p','Pix ainda não configurado pela administração.','contrib-muted'));
    if(payment.status!=='paid'){
@@ -167,15 +208,16 @@
     const [aw,ai]=field('Valor (R$)','number',u.amount||100,{min:Number(u.amount)===50?50:100,max:999999,step:1});row.append(aw);
     const intent=adminData.intents?.find(x=>x.user_id===u.id);
     if(intent && u.status!=='paid')row.append(el('p','Pix iniciado no app · pagamento ainda não confirmado','contrib-muted'));
-    if(adminData.receipts?.includes(u.id))row.append(button('Consultar comprovante',run(async()=>{
-      const f=await call('admin/receipt?id='+encodeURIComponent(u.id)+'&month='+month);
-      const bytes=Uint8Array.from(atob(f.data),x=>x.charCodeAt(0)),url=URL.createObjectURL(new Blob([bytes],{type:f.mime}));
-      const a=el('a','Abrir comprovante');a.href=url;a.download='comprovante.'+({'application/pdf':'pdf','image/png':'png','image/jpeg':'jpg'}[f.mime]||'bin');row.append(a);
-    }),'contrib-secondary'));
+    const [dw,di]=field('Data do pagamento conferido','date',u.paid_date||'');
+    row.append(dw);
+    if(adminData.receipts?.includes(u.id)){
+     const review=el('div','','contrib-receipt-review');
+     row.append(receiptButton(u.id,month,ai,di,review),review);
+    }
     row.append(button(u.status==='paid'?'Desfazer confirmação':'Confirmar recebimento',run(async()=>{
      const status=u.status==='paid'?'pending':'paid';
      if(!confirm(status==='paid'?'Você conferiu o crédito no extrato de '+u.name+'?':'Desfazer sua confirmação e voltar para pendente?'))return;
-     await call('admin/payment',{id:u.id,month,status,amount:Number(ai.value)});message.textContent='Registro atualizado.';await load()
+     await call('admin/payment',{id:u.id,month,status,amount:Number(ai.value),paidDate:di.value||null});message.textContent='Registro atualizado.';await load()
     })));return row
    },'payments');
    const peopleWorkspace=el('div','','contrib-people-workspace');
@@ -229,6 +271,10 @@
       detail.append(formDue);
       const [dw,di]=field('Data do pagamento conferido','date',record?.paid_date||new Date().toISOString().slice(0,10));
       const [aw,ai]=field('Valor (R$)','number',record?.amount||100,{min:Number(record?.amount)===50?50:100,max:999999,step:1});
+      if(status==='review'){
+       const review=el('div','','contrib-receipt-review');
+       detail.append(receiptButton(selectedPerson,m,ai,di,review),review);
+      }
       detail.append(aw,dw,button(status==='paid'?'Desfazer confirmação':'Confirmar recebimento',run(async()=>{
        if(!confirm(status==='paid'?'Desfazer sua confirmação?':'O crédito consta no extrato bancário?'))return;
        await call('admin/payment',{id:selectedPerson,month:m,status:status==='paid'?'pending':'paid',amount:Number(ai.value),paidDate:di.value});

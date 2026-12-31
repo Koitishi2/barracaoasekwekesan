@@ -140,6 +140,95 @@ def receipt_data(value):
     if not valid:raise ValueError('Envie PDF, PNG ou JPEG válido.')
     return mime,raw
 
+
+PIX_BENEFICIARY = 'Decio de Albuquerque'
+
+def analyze_receipt(mime, raw):
+    # Local OCR only. The result is a suggestion and never confirms a credit.
+    import os, shutil, subprocess, tempfile, threading
+    from pathlib import Path
+    if not shutil.which('tesseract') and not (mime=='application/pdf' and shutil.which('pdftotext')):
+        return {'available':False,'warnings':['Leitura automática indisponível no servidor. Confira o comprovante manualmente.']}
+    if not _receipt_ocr_slots.acquire(blocking=False):
+        return {'available':False,'warnings':['Leitura ocupada. Tente novamente.']}
+    try:
+        with tempfile.TemporaryDirectory(prefix='ase-receipt-') as folder:
+            root=Path(folder);text=''
+            src=root/('receipt.pdf' if mime=='application/pdf' else 'receipt.png' if mime=='image/png' else 'receipt.jpg')
+            src.write_bytes(raw)
+            def execute(args,timeout=15):
+                return subprocess.run(args,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=timeout,check=True)
+            if mime=='application/pdf':
+                if shutil.which('pdftotext'):
+                    execute(['pdftotext','-f','1','-l','2','-layout',str(src),str(root/'text.txt')])
+                    if (root/'text.txt').exists():text=(root/'text.txt').read_text(encoding='utf8',errors='replace')[:30000]
+                if not text.strip() and shutil.which('pdftoppm'):
+                    execute(['pdftoppm','-f','1','-l','1','-scale-to','2000','-singlefile','-png',str(src),str(root/'page')])
+                    src=root/'page.png'
+            if not text.strip():
+                if not src.is_file() or src.suffix=='.pdf':raise RuntimeError('PDF sem texto legível.')
+                if not shutil.which('tesseract'):raise RuntimeError('OCR indisponível.')
+                langs=subprocess.run(['tesseract','--list-langs'],capture_output=True,text=True,timeout=5,check=True).stdout.split()
+                lang='por+eng' if 'por' in langs and 'eng' in langs else 'por' if 'por' in langs else 'eng'
+                execute(['tesseract',str(src),str(root/'ocr'),'-l',lang])
+                text=(root/'ocr.txt').read_text(encoding='utf8',errors='replace')[:30000]
+            return parse_receipt_text(text)
+    except (OSError,RuntimeError,subprocess.SubprocessError,UnicodeError):
+        return {'available':False,'warnings':['Não foi possível ler o comprovante. Confira manualmente.']}
+    finally:
+        _receipt_ocr_slots.release()
+
+import threading
+_receipt_ocr_slots=threading.BoundedSemaphore(2)
+
+def parse_receipt_text(text):
+    from decimal import Decimal, InvalidOperation
+    def norm(t):
+        return ''.join(c for c in unicodedata.normalize('NFD',t.lower()) if unicodedata.category(c)!='Mn')
+    lines=[norm(x).strip() for x in text.splitlines() if x.strip()]
+    def labeled(pattern):
+        found=[]
+        for i,line in enumerate(lines):
+            m=re.match(pattern+r'\s*[:\-]?\s*(.*)',line)
+            if m:
+                found.append(m.group(1).strip() or (lines[i+1] if i+1<len(lines) else ''))
+        return found
+    recipients=labeled(r'^(?:nome do (?:beneficiario|recebedor|destinatario|favorecido)|beneficiario|recebedor|destinatario|favorecido|para)(?=\s|:|$)')
+    expected=norm(PIX_BENEFICIARY)
+    def recipient_name(x):
+        return re.sub(r'^nome\s*[:\-]?\s*','',x).strip()
+    name_ok=any(re.search(r'\b'+re.escape(expected)+r'\b',recipient_name(x)) for x in recipients)
+    if not name_ok:
+        for i,line in enumerate(lines):
+            if re.fullmatch(r'(?:dados do |dados do(a)? )?(?:beneficiario|recebedor|destinatario|favorecido)\s*:?',line):
+                for following in lines[i+1:i+4]:
+                    if re.match(r'^(?:pagador|remetente|origem|valor|data)\b',following):break
+                    if re.search(r'\b'+re.escape(expected)+r'\b',recipient_name(following)):name_ok=True
+
+    values=set()
+    for line in lines:
+        if re.search(r'\b(?:valor (?:pago|transferido|do pix|da transferencia)|valor)\b|^r\$',line):
+            for m in re.finditer(r'(?:r\$\s*)?(\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\d{2})(?!\d)',line):
+                try: values.add(Decimal(m[1].replace('.','').replace(',','.')))
+                except InvalidOperation:pass
+    dates=set()
+    for line in labeled(r'^(?:data (?:do pagamento|da transferencia|do pix|de pagamento)|data e hora|data da transacao|data)(?=\s|:|$)'):
+        for d,m,y in re.findall(r'\b(\d{2})/(\d{2})/(\d{4})\b',line):
+            try:dates.add(date(int(y),int(m),int(d)).isoformat())
+            except ValueError:pass
+    amount=next(iter(values)) if len(values)==1 else None
+    paid_date=next(iter(dates)) if len(dates)==1 else None
+    pending=bool(re.search(r'\b(?:agendado|agendada|agendamento|pendente|processando|solicitado|solicitacao|falhou|recusado|cancelado|estornado)\b',norm(text)))
+    valid_amount=amount is not None and amount>=100 and amount==amount.to_integral_value()
+    warnings=[]
+    if not name_ok:warnings.append('Beneficiário esperado não identificado no campo de destino.')
+    if not valid_amount:warnings.append('Valor de R$ 100 ou mais não identificado com segurança.')
+    if not paid_date:warnings.append('Data de pagamento não identificada com segurança.')
+    if pending:warnings.append('O texto menciona agendamento, pendência ou falha.')
+    return {'available':True,'beneficiary':PIX_BENEFICIARY,'beneficiaryMatch':name_ok,
+            'amount':int(amount) if valid_amount else None,'date':paid_date,
+            'suggested':bool(name_ok and valid_amount and paid_date and not pending),'warnings':warnings}
+
 def month_value(value):
     value=str(value)
     if not re.fullmatch(r'\d{4}-(0[1-9]|1[0-2])',value): raise ValueError('Mês inválido.')
@@ -236,7 +325,7 @@ def handle(h,method,path,connect,digest):
                 return committed_reply(200,{'ok':True})
             if method=='GET' and endpoint=='admin/list':
                 month=month_value(parse_qs(urlsplit(h.path).query).get('month',[current_month()])[0])
-                rows=db.execute('''SELECT u.id,u.name,u.login,u.role,u.active,c.status,c.amount FROM users u
+                rows=db.execute('''SELECT u.id,u.name,u.login,u.role,u.active,c.status,c.amount,c.paid_date FROM users u
                   LEFT JOIN contributions c ON c.user_id=u.id AND c.month=? WHERE u.removed_at IS NULL AND u.id!='admin' ORDER BY u.name''',(month,)).fetchall()
                 return committed_reply(200,{'month':month,'users':[dict(r,deadline=person_due(db,r['id'],month,due_day)) for r in rows],
                   'settings':dict(settings) if settings else None,'dueDay':due_day,'deadline':due_info(month,due_day),
@@ -299,7 +388,8 @@ def handle(h,method,path,connect,digest):
                 if uid=='admin':return committed_reply(404,{'error':'Comprovante não encontrado.'})
                 row=db.execute('SELECT mime,content FROM contribution_receipts WHERE user_id=? AND month=?',(uid,month)).fetchone()
                 if not row:return committed_reply(404,{'error':'Comprovante não encontrado.'})
-                return committed_reply(200,{'mime':row['mime'],'data':base64.b64encode(row['content']).decode()})
+                db.commit()  # Release the database before running OCR.
+                return committed_reply(200,{'mime':row['mime'],'data':base64.b64encode(row['content']).decode(),'analysis':analyze_receipt(row['mime'],row['content'])})
             if method=='POST' and endpoint=='admin/person-deadline':
                 from datetime import date
                 uid=str(data.get('id',''));month=month_value(data.get('month',''))

@@ -55,3 +55,6 @@
 .contrib-due-editor{padding:12px;border:1px solid #76556c;border-radius:12px;background:#38273e;margin:12px 0}
 .contrib-access{margin-top:18px;border-top:1px solid #76556c}
 @media(max-width:700px){.contrib-people-workspace{grid-template-columns:1fr}.contrib-directory-list{max-height:220px}}
+
+.contrib-bank-picker:not([hidden]){display:grid;gap:10px;padding:12px;border:1px solid #76556c;border-radius:12px;background:#38273e}
+.contrib-bank-picker[hidden]{display:none}

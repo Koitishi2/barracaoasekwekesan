@@ -7,6 +7,12 @@ PUBLIC=https://cantos.umaamigaarquiteta.cloud
 cd "$BASE"
 sha256sum -c checksums
 python3 -m py_compile server.py transcription_quality.py contributions.py recovery.py learning.py listening.py
+# OCR local para comprovantes Pix. Instala apenas quando ausente.
+if ! command -v tesseract >/dev/null || ! command -v pdftotext >/dev/null || ! command -v pdftoppm >/dev/null || ! tesseract --list-langs 2>/dev/null | grep -qx por; then
+  command -v apt-get >/dev/null || { echo "Instale tesseract-ocr, tesseract-ocr-por e poppler-utils."; exit 1; }
+  apt-get update
+  DEBIAN_FRONTEND=noninteractive apt-get install -y tesseract-ocr tesseract-ocr-por poppler-utils
+fi
 python3 - <<'PY'
 import json,hashlib,pathlib
 p=pathlib.Path(".")

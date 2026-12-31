@@ -1,5 +1,12 @@
 # Histórico de versões
 
+## 0.0.76 — Pix e leitura de comprovantes
+
+- Seleção de banco com cópia do Pix e abertura do aplicativo Android instalado.
+- No navegador, a pessoa copia o código e abre o banco manualmente. A confirmação permanece pendente de conciliação.
+
+- Leitura local de comprovantes para sugerir beneficiário, valor e data antes da confirmação pela gestão.
+
 ## 0.0.75 — Conta principal protegida
 
 - A conta principal fica oculta nas listas e rankings, inclusive para outros administradores.

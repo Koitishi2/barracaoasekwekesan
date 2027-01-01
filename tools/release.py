@@ -89,7 +89,7 @@ def main():
         shutil.copy2(ROOT/"servidor"/f,package/f)
     shutil.copytree(ROOT/"servidor/web",package/"web")
     (package/"publicar.sh").write_bytes((ROOT/"servidor/deploy/publicar-sincronizado.sh").read_bytes().replace(b"\r\n",b"\n"))
-    latest={"versionCode":code,"versionName":name,"apkUrl":"https://github.com/Koitishi2/barracaoasekwekesan/releases/download/android-v"+name+"/ase-kwe-kesan-"+name+".apk","sha256":sha}
+    latest={"versionCode":code,"versionName":name,"apkUrl":"https://cantos.umaamigaarquiteta.cloud/updates/ase-kwe-kesan-"+name+".apk","sha256":sha}
     (package/"latest.json").write_text(json.dumps(latest,indent=2)+"\n",encoding="utf8")
     files=sorted(p for p in package.rglob("*") if p.is_file())
     (package/"checksums").write_text("".join(digest(p)+"  "+p.relative_to(package).as_posix()+"\n" for p in files),encoding="utf8",newline="\n")

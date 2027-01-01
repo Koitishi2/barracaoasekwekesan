@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## 0.0.98
+
+- Corrige a mensagem do atualizador e o endereço do manifesto para download interno.
+
 ## 0.0.97
 
 - Instala atualizações por sessão nativa do Android após verificar assinatura e integridade.

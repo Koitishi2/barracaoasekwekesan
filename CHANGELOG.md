@@ -1,5 +1,10 @@
 # Histórico de versões
 
+## 0.0.97
+
+- Instala atualizações por sessão nativa do Android após verificar assinatura e integridade.
+- Remove referências do atualizador ao GitHub e impede abertura de navegador nesse fluxo.
+
 ## 0.0.96
 
 - Corrige a acentuação dos avisos de pagamentos.

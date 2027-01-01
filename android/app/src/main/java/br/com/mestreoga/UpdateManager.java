@@ -1,6 +1,8 @@
 package br.com.mestreoga;
 
 import android.content.Intent;
+import android.app.PendingIntent;
+import android.content.pm.PackageInstaller;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.Signature;
@@ -20,8 +22,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Downloads only a verified, same-signature release into private app storage. */
 public final class UpdateManager {
-    static final String RELEASE_API="https://api.github.com/repos/Koitishi2/barracaoasekwekesan/releases/latest";
-    static final String DOWNLOAD_BASE="https://github.com/Koitishi2/barracaoasekwekesan/releases/download/";
     private final MainActivity activity;
     private final ExecutorService jobs=Executors.newSingleThreadExecutor();
     private final AtomicBoolean downloading=new AtomicBoolean(false);
@@ -148,20 +148,33 @@ public final class UpdateManager {
                 try(InputStream in=new FileInputStream(file)){byte[] b=new byte[65536];int n;while((n=in.read(b))!=-1)digest.update(b,0,n);}
                 if(!hex(digest.digest()).equals(r.sha))throw new IOException("APK alterado. Baixe novamente.");
                 verify(file,r);
-                activity.runOnUiThread(()->{
-                    try{
-                        if(!activity.getPackageManager().canRequestPackageInstalls()){
-                            Intent settings=new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+activity.getPackageName()));
+                if(!activity.getPackageManager().canRequestPackageInstalls()){
+                    activity.runOnUiThread(()->{
+                        try{
+                            Intent settings=new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                Uri.parse("package:"+activity.getPackageName()));
                             activity.startActivity(settings);
-                            event("ready","Autorize a instalação desta origem no Android e volte para instalar.",100);return;
-                        }
-                        Intent intent=new Intent(Intent.ACTION_VIEW);
-                        intent.setDataAndType(Uri.parse("content://"+activity.getPackageName()+".updates/apk"),"application/vnd.android.package-archive");
-                        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                        activity.startActivity(intent);
-                        event("ready","Confirme a instalação na janela do Android.",100);
-                    }catch(Exception e){event("downloadError","Não foi possível abrir o instalador do Android.");}
-                });
+                            event("ready","Autorize a instalação desta origem no Android e volte para instalar.",100);
+                        }catch(Exception e){event("downloadError","Não foi possível abrir as permissões do Android.");}
+                    });
+                    return;
+                }
+                PackageInstaller installer=activity.getPackageManager().getPackageInstaller();
+                PackageInstaller.SessionParams params=new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+                params.setAppPackageName(activity.getPackageName());
+                int sessionId=installer.createSession(params);
+                try(PackageInstaller.Session session=installer.openSession(sessionId)){
+                    try(OutputStream out=session.openWrite("base.apk",0,file.length());InputStream in=new FileInputStream(file)){
+                        byte[] buffer=new byte[65536];int n;
+                        while((n=in.read(buffer))!=-1)out.write(buffer,0,n);
+                        session.fsync(out);
+                    }
+                    Intent result=new Intent(activity,InstallResultActivity.class);
+                    int flags=PendingIntent.FLAG_UPDATE_CURRENT|(Build.VERSION.SDK_INT>=31?PendingIntent.FLAG_MUTABLE:0);
+                    PendingIntent callback=PendingIntent.getActivity(activity,sessionId,result,flags);
+                    session.commit(callback.getIntentSender());
+                }catch(Exception e){try{installer.abandonSession(sessionId);}catch(Exception ignored){}throw e;}
+                event("ready","Confirme a instalação na janela do Android.",100);
             }catch(Exception e){ready=false;event("downloadError","Não foi possível validar o APK. Baixe novamente.");}
         });
     }

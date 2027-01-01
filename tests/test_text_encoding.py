@@ -17,5 +17,13 @@ class TextEncodingTest(unittest.TestCase):
                 for broken in (chr(0xfffd), chr(0xc3)+chr(0xa7), chr(0xc3)+chr(0xa3)):
                     self.assertNotIn(broken, text)
 
+    def test_update_uses_android_installer(self):
+        source = (ROOT / 'android/app/src/main/java/br/com/mestreoga/UpdateManager.java').read_text(encoding='utf8')
+        self.assertIn('PackageInstaller.SessionParams', source)
+        self.assertNotIn('ACTION_VIEW', source)
+        self.assertNotIn('github.com', source)
+        manifest = (ROOT / 'android/app/src/main/AndroidManifest.xml').read_text(encoding='utf8')
+        self.assertIn('br.com.mestreoga.InstallResultActivity', manifest)
+
 if __name__ == '__main__':
     unittest.main()

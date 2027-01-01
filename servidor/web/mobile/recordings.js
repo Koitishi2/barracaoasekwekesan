@@ -94,10 +94,20 @@ function showRecDetail(id){
 }
 function renameRec(x){
  recStopPlayback();recView='rename';recId=x.id;
- main.innerHTML='<button class="link" id="renameBack">‹ Voltar</button><section class="panel"><h1 class="page-title">Nome do canto</h1><label for="renameTitle">Nome da gravação</label><input id="renameTitle" class="rec-field" maxlength="120"><button class="rec-btn" id="renameSave">Salvar nome</button><p class="rec-status" id="renameError" role="status"></p></section>';
- $('renameTitle').value=x.title||'';
+ main.innerHTML='<button class="link" id="renameBack">‹ Voltar</button><section class="panel"><h1 class="page-title">Nome do canto</h1><label for="renameSearch">Buscar canto existente</label><input id="renameSearch" class="rec-field" type="search" placeholder="Nome ou categoria"><label for="renameTitle">Escolha o canto</label><select id="renameTitle" class="rec-field"><option value="">Carregando…</option></select><p id="renameCatalogStatus" class="note" role="status"></p><button id="renameRetry" class="rec-btn" hidden>Tentar novamente</button><label for="renameNew">Nome de um canto ainda não cadastrado (opcional)</label><input id="renameNew" class="rec-field" maxlength="120"><button class="rec-btn" id="renameSave">Salvar nome</button><p class="rec-status" id="renameError" role="status"></p></section>';
+ let songs=[],pending=false;
+ const fill=()=>{const select=$('renameTitle');if(!select)return;const old=select.value,q=norm($('renameSearch').value);select.replaceChildren(new Option('Selecione um canto',''));songs.filter(c=>norm(c.title+' '+c.category).includes(q)).forEach(c=>select.add(new Option(c.title+' · '+c.category,c.title)));const chosen=old||x.title;if([...select.options].some(o=>o.value===chosen))select.value=chosen};
+ const receive=items=>{if(!pending||!$('renameTitle'))return;pending=false;songs=Array.isArray(items)?items:[];fill();$('renameCatalogStatus').textContent=songs.length?songs.length+' cantos disponíveis.':'Nenhum canto disponível.';$('renameRetry').hidden=!!songs.length};
+ const load=async()=>{pending=true;$('renameCatalogStatus').textContent='Consultando catálogo…';$('renameRetry').hidden=true;
+  if(window.ContributionsBridge&&window.CloudSync?.browse){CloudSync.browse();return}
+  try{receive((await window.contributionApi('/api/catalog')).songs)}catch(e){pending=false;if($('renameTitle')){$('renameCatalogStatus').textContent='Falha ao carregar catálogo.';$('renameRetry').hidden=false}}
+ };
+ const previous=window.cloudEvent;
+ const listener=e=>{previous?.(e);if(!pending||!$('renameTitle')){if(window.cloudEvent===listener)window.cloudEvent=previous;return}if(e.type==='catalog'){if(window.cloudEvent===listener)window.cloudEvent=previous;receive(e.songs)}if(e.type==='error'){pending=false;if(window.cloudEvent===listener)window.cloudEvent=previous;$('renameCatalogStatus').textContent='Falha ao carregar catálogo.';$('renameRetry').hidden=false}};
+ if(window.ContributionsBridge)window.cloudEvent=listener;
+ $('renameSearch').oninput=fill;$('renameRetry').onclick=()=>{if(window.ContributionsBridge)window.cloudEvent=listener;load()};load();
  $('renameBack').onclick=()=>showRecDetail(x.id);
- $('renameSave').onclick=()=>{let title=$('renameTitle').value.trim();if(!title){$('renameError').textContent='Informe o nome do canto.';return}
+ $('renameSave').onclick=()=>{let title=$('renameNew').value.trim()||$('renameTitle').value.trim();if(!title){$('renameError').textContent='Informe o nome do canto.';return}
   let error=nativeRec().rename(x.id,title);if(error){$('renameError').textContent=error;return}showRecDetail(x.id)};
 }
 function alignRec(x){
@@ -156,8 +166,29 @@ function offerPublish(id){
 function publishRec(x){
  recStopPlayback();recView='publish';recId=x.id;
  const cats=['Exu','Caboclo','Pombagira','Preto Velho','Erê','Boiadeiro','Baiano','Marinheiro','Malandro','Ritos','Orixá','Vodum','Outros'];
- main.innerHTML='<button class="link" id="pubBack">‹ Voltar</button><section class="panel"><h1 class="page-title">Dados do canto</h1><p class="note">O canto ficará disponível neste aparelho.</p><label for="pubTitle">Nome do canto</label><input class="rec-field" id="pubTitle" maxlength="120"><label for="pubSinger">Quem cantou</label><input class="rec-field" id="pubSinger" maxlength="120"><label for="pubCategory">Categoria</label><select class="rec-field" id="pubCategory"><option value="">Selecione</option>'+cats.map(c=>'<option>'+esc(c)+'</option>').join('')+'</select><label class="check"><input type="checkbox" id="pubReviewed"> Ouvi o áudio e conferi o texto e os tempos dos versos.</label><button class="rec-btn" id="pubSave">Salvar nos cantos</button>'+(x.published?'<button class="rec-btn" id="pubRemove">Retirar dos cantos</button>':'')+'<p class="rec-status" id="pubError" role="status"></p></section>';
- $('pubTitle').value=x.title||'';$('pubSinger').value=x.singer||'';$('pubCategory').value=x.category||'';
+ main.innerHTML='<button class="link" id="pubBack">‹ Voltar</button><section class="panel"><h1 class="page-title">Dados do canto</h1><p class="note">O canto ficará disponível neste aparelho.</p><label for="pubSearch">Buscar canto existente</label><input class="rec-field" id="pubSearch" type="search" placeholder="Nome ou categoria"><label for="pubTitle">Escolha o canto</label><select class="rec-field" id="pubTitle"><option value="">Carregando catálogo…</option></select><button type="button" class="rec-btn" id="pubRetry" hidden>Tentar novamente</button><p id="pubCatalogStatus" class="note" role="status"></p><label for="pubSinger">Quem cantou</label><input class="rec-field" id="pubSinger" maxlength="120"><label for="pubCategory">Categoria</label><select class="rec-field" id="pubCategory"><option value="">Selecione</option>'+cats.map(c=>'<option>'+esc(c)+'</option>').join('')+'</select><label class="check"><input type="checkbox" id="pubReviewed"> Ouvi o áudio e conferi o texto e os tempos dos versos.</label><button class="rec-btn" id="pubSave">Salvar nos cantos</button>'+(x.published?'<button class="rec-btn" id="pubRemove">Retirar dos cantos</button>':'')+'<p class="rec-status" id="pubError" role="status"></p></section>';
+ $('pubSinger').value=x.singer||'';$('pubCategory').value=x.category||'';
+ let catalog=[],loading=false;
+ const fill=()=>{
+  const select=$('pubTitle'),query=norm($('pubSearch').value),selected=select.value;
+  select.replaceChildren(new Option('Selecione um canto',''));
+  catalog.filter(c=>norm(c.title+' '+c.category).includes(query)).forEach(c=>select.add(new Option(c.title+' · '+c.category,c.title)));
+  const initial=selected||x.title||'';
+  if(x.title&&!catalog.some(c=>c.title===x.title)&&(!query||norm(x.title).includes(query)))select.add(new Option(x.title+' · Gravação atual',x.title));
+  if([...select.options].some(o=>o.value===initial))select.value=initial;
+  $('pubCatalogStatus').textContent=catalog.length?catalog.length+' cantos disponíveis.':'Nenhum canto disponível no catálogo.';
+ };
+ const receive=items=>{if(!$('pubTitle'))return;loading=false;catalog=Array.isArray(items)?items:[];$('pubRetry').hidden=!!catalog.length;fill()};
+ const load=async()=>{loading=true;$('pubRetry').hidden=true;$('pubCatalogStatus').textContent='Consultando catálogo…';
+  if(window.ContributionsBridge&&window.CloudSync?.browse){CloudSync.browse();return}
+  try{receive((await window.contributionApi('/api/catalog')).songs)}catch(e){if(!$('pubTitle'))return;loading=false;$('pubCatalogStatus').textContent='Não foi possível carregar o catálogo.';$('pubRetry').hidden=false}
+ };
+ const previous=window.cloudEvent;
+ const listener=e=>{previous?.(e);if(!loading||!$('pubTitle')){if(window.cloudEvent===listener)window.cloudEvent=previous;return}if(e.type==='catalog'){if(window.cloudEvent===listener)window.cloudEvent=previous;receive(e.songs)}if(e.type==='error'){if(window.cloudEvent===listener)window.cloudEvent=previous;loading=false;$('pubCatalogStatus').textContent='Falha ao carregar o catálogo.';$('pubRetry').hidden=false}};
+ window.cloudEvent=listener;
+ $('pubSearch').oninput=fill;$('pubRetry').onclick=load;
+ $('pubTitle').onchange=()=>{const c=catalog.find(v=>v.title===$('pubTitle').value);if(c)$('pubCategory').value=c.category||''};
+ load();
  $('pubBack').onclick=()=>showRecDetail(x.id);
  $('pubSave').onclick=()=>{
   const title=$('pubTitle').value.trim(),singer=$('pubSinger').value.trim(),category=$('pubCategory').value;

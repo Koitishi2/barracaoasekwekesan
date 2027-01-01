@@ -63,21 +63,26 @@
    if(ticket===serial)draw();
   }
   function monthlyPanel(data){
-   const panel=card('Minha contribuição','Mensalidade · '+month.slice(0,4));
+   const panel=el('section','','contrib-card');
    panel.classList.add('monthly-rewards');
    const art=el('div','','monthly-portal-art');art.setAttribute('aria-hidden','true');
-   art.innerHTML='<svg viewBox="0 0 360 160" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="waxM"><stop stop-color="#8c452f"/><stop offset=".4" stop-color="#f4b77d"/><stop offset="1" stop-color="#a14c34"/></linearGradient><linearGradient id="coinM" x2=".8" y2="1"><stop stop-color="#ffe5a5"/><stop offset=".5" stop-color="#d99343"/><stop offset="1" stop-color="#995431"/></linearGradient></defs><g fill="none" stroke="#d9985b" opacity=".7"><path d="M103 147 V75 A77 77 0 0 1 257 75 V147"/><path d="M114 147 V75 A66 66 0 0 1 246 75 V147" opacity=".5"/></g><g fill="#ffcf78"><g class="monthly-flame"><path d="M51 74 Q35 65 51 43 Q66 61 51 74"/><path fill="#fff0b0" d="M51 72 Q44 65 52 55 Q58 65 51 72"/></g><g class="monthly-flame monthly-flame-right"><path d="M309 74 Q294 65 309 43 Q325 61 309 74"/><path fill="#fff0b0" d="M309 72 Q302 65 310 55 Q316 65 309 72"/></g></g><g fill="url(#waxM)" stroke="#d08a55"><rect x="40" y="78" width="22" height="65" rx="4"/><rect x="298" y="78" width="22" height="65" rx="4"/></g><g fill="url(#coinM)" stroke="#804626" stroke-width="1.5"><path d="M151 99v16q0 12 27 12t27-12V99Z"/><ellipse cx="178" cy="99" rx="27" ry="9"/><path d="M171 83v13q0 10 23 10t23-10V83Z"/><ellipse cx="194" cy="83" rx="23" ry="8"/></g><text x="194" y="86" font-size="9" text-anchor="middle" fill="#714124">R$</text></svg>';
-   panel.prepend(art);
+   art.innerHTML='<div class="illustrated-candles"><svg viewBox="0 0 877 365" aria-hidden="true" preserveAspectRatio="none"><g class="illustrated-smoke smoke-left" fill="none" stroke="#ffd191" stroke-linecap="round"><path d="M200 146 C280 90 90 95 153 18" stroke-width="3"/><path d="M205 144 C268 87 116 88 163 20" stroke-width="1.5"/></g><g class="illustrated-smoke smoke-right" fill="none" stroke="#ffd191" stroke-linecap="round"><path d="M737 145 C658 88 848 94 781 17" stroke-width="3"/><path d="M731 144 C671 88 820 90 771 20" stroke-width="1.5"/></g></svg></div>';
+   panel.prepend(el('div','04 PORTAIS DE LUZ','monthly-eyebrow'),el('h1','Mensalidade','monthly-title'),el('p','Sua contribuição mantém os portais de luz ativos.','monthly-tagline'),art);
    const paid=new Set(data.monthlyPaid||[]),year=month.slice(0,4);
    const count=[...paid].filter(m=>m.startsWith(year+'-')).length;
-   panel.append(el('p',count+' de 12 meses confirmados','monthly-count'));
+   const overview=el('div','','monthly-overview');
+   const value=el('div');value.append(el('small','Minha contribuição'),el('strong',Number(data.payment?.amount||100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})));
+   const confirmed=el('div');confirmed.append(el('strong',count+' meses'),el('small','confirmados'));overview.append(value,confirmed);panel.append(overview,el('h3','Calendário de contribuições'),el('p','12 meses','monthly-eyebrow'));
    const grid=el('div','','monthly-year-grid'),labels=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
    labels.forEach((label,i)=>{
     const m=year+'-'+String(i+1).padStart(2,'0'),ok=paid.has(m);
     const b=button(label,run(async()=>{month=m;await load()}),'monthly-year-cell'+(ok?' confirmed':''));
-    b.setAttribute('aria-label',label+' · '+(ok?'confirmado':'sem confirmação'));grid.append(b);
+    b.setAttribute('aria-label',label+' · '+(ok?'confirmado':'sem confirmação'));b.setAttribute('aria-pressed',String(m===month));b.textContent=label+' '+(ok?'✓':'○');grid.append(b);
    });
-   panel.append(grid);return panel;
+   panel.append(grid);
+   if(data.deadline?.due){const due=el('p','Vencimento · '+data.deadline.due.split('-').reverse().join('/'),'monthly-due');panel.append(due)}
+   panel.append(button('Ver pagamento ↓',()=>{const detail=wrap.querySelector('.monthly-payment-detail');if(detail){detail.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});detail.focus({preventScroll:true})}},'monthly-payment-button'));
+   return panel;
   }
   function reminderPanel(data){
    const panel=card('Lembretes','Avisos de vencimento com 10, 5, 2 e 1 dia de antecedência.');
@@ -96,13 +101,13 @@
    wrap.replaceChildren();
    const hero=el('section','','contrib-hero');
    hero.append(el('span','BARRACÃO · ÁREA RESERVADA','contrib-kicker'),el('h1','Contribuição mensal'),el('p','Acompanhe sua cartela de ajuda ao barracão.'));
-   wrap.append(hero);
+   if(state.role==='admin')wrap.append(hero);
    if(state.role!=='admin')wrap.append(monthlyPanel(state),reminderPanel(state));
    const [mwrap,minput]=field('Mês de referência','month',month,{required:true});
    minput.onchange=run(async()=>{if(minput.value){message.textContent='';month=minput.value;await load()}});
    wrap.append(mwrap);
    if(state.role==='admin'&&adminData){drawAdmin();wrap.append(message);return}
-   const payment=state.payment, c=card('Minha cartela',monthLabel(month));
+   const payment=state.payment, c=card('Minha cartela',monthLabel(month));c.classList.add('monthly-payment-detail');c.tabIndex=-1;
    if(state.deadline?.current && payment.status!=='paid'){
     const n=state.deadline.days;
     c.append(el('p',state.deadline.mode==='pending'?'Contribuição pendente.':state.deadline.mode==='overdue'?'Contribuição marcada como vencida.':n>0?'Faltam '+n+' dia(s) para o vencimento.':n===0?'A contribuição vence hoje.':'Contribuição vencida há '+(-n)+' dia(s).','contrib-reminder'));
@@ -205,7 +210,7 @@
     }
     draw();
    })();
-   for(const [key,label] of [['resumo','Resumo'],['pagamentos','Pagamentos'],['pessoas','Pessoas'],['adicionar','Adicionar pessoa'],['prazos','Vencimentos'],['pix','Pix']]){
+   for(const [key,label] of [['resumo','Resumo'],['pagamentos','Pagamentos'],['pessoas','Pessoas'],['usuarios','Usuários e senhas'],['sms','SMS'],['adicionar','Adicionar pessoa'],['prazos','Vencimentos'],['pix','Pix']]){
     const panel=el('div','','contrib-tab-panel');panel.hidden=key!==adminTab;panels[key]=panel;
     const tab=button(label,()=>drawPage(key),'contrib-tab');tab.setAttribute('aria-pressed',String(key===adminTab));nav.append(tab)
    }
@@ -215,6 +220,8 @@
     const stat=el('div','','contrib-stat');stat.append(el('strong',String(num)),el('span',title));summary.append(stat)
    }
    panels.resumo.append(summary);
+   window.renderUserSecurity?.(panels.usuarios,adminData.users,state.userId);
+   window.renderSmsStatus?.(panels.sms,()=>window.contributionApi('/api/recovery/status'),body=>window.contributionApi('/api/recovery/test-sms',body));
    const pagination=(panel,items,render,key)=>{
     const size=5,pages=Math.max(1,Math.ceil(items.length/size));
     let page=Math.min(window['contribPage_'+key]||0,pages-1);

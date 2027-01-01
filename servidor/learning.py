@@ -108,6 +108,11 @@ def stats(db, uid):
     values=dict(counts,week=weekly)
     badges=[{"id":i,"title":t,"description":d,"earned":values.get(k,0)>=n,"value":min(values.get(k,0),n),"target":n} for i,t,d,k,n in BADGES]
     listen=listening.totals(db,uid,week)
+    daily={r["day"]:r["xp"] for r in db.execute(
+        "SELECT day,sum(xp) xp FROM (SELECT day,xp FROM learning_events WHERE user_id=? AND week=? UNION ALL SELECT day,xp FROM listen_completions WHERE user_id=? AND week=?) GROUP BY day",
+        (uid,week,uid,week))}
+    week_start=datetime.fromisoformat(week).date()
+    weekly_days=[{"day":(week_start+timedelta(days=i)).isoformat(),"xp":daily.get((week_start+timedelta(days=i)).isoformat(),0)} for i in range(7)]
     peak=max((x["count"] for x in listen["listenedSongs"]),default=0)
     for target in listening.MILESTONES:
         badges.append({"id":"listen"+str(target),"title":"Ouvinte · "+str(target),
@@ -115,7 +120,7 @@ def stats(db, uid):
             "earned":peak>=target,"value":min(peak,target),"target":target})
     xp=db.execute("SELECT coalesce(sum(xp),0) FROM learning_events WHERE user_id=?",(uid,)).fetchone()[0]+listen["listenXp"]
     weekly_xp=db.execute("SELECT coalesce(sum(xp),0) FROM learning_events WHERE user_id=? AND week=?",(uid,week)).fetchone()[0]+listen["weeklyListenXp"]
-    return {**listen,"weeklyXp":weekly_xp,"xp":xp,"level":1+xp//100,"preceitosRead":counts.get("preceito",0),"learned":counts.get("learn",0),"recorded":counts.get("record",0),"weekly":weekly,"badges":badges}
+    return {**listen,"weeklyDays":weekly_days,"weeklyXp":weekly_xp,"xp":xp,"level":1+xp//100,"preceitosRead":counts.get("preceito",0),"learned":counts.get("learn",0),"recorded":counts.get("record",0),"weekly":weekly,"badges":badges}
 
 def recommendations(db, uid, songs, progress, day):
     """Due reviews first, then recent mistakes, then new points from unstudied groups."""

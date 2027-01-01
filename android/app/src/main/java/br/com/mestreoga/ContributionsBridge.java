@@ -25,7 +25,7 @@ public final class ContributionsBridge {
             HttpURLConnection c=null;
             try{
                 boolean learning=path!=null&&path.matches("/api/learning/(home|profile|admin|start|complete|record|playlist|playlists|listen/start|listen/tick|preceitos|preceitos/start|preceitos/complete)(\\?[a-zA-Z0-9=&%-]*)?");
-                boolean recovery=path!=null&&path.matches("/api/recovery/((link|reset)/(start|finish)|admin-reset)");
+                boolean recovery=path!=null&&path.matches("/api/recovery/((link|reset)/(start|finish)|admin-reset|change|status|test-sms)");
                 if(!recovery&&!learning&&(path==null||!path.matches("/api/contributions/(me|report|intent|pix|reminders/read|admin/(list|user|payment|pix|deadline|remove|receipt|history|import|person-deadline))(\\?[a-zA-Z0-9=&%-]*)?")))throw new IOException("Rota inválida.");
                 String token=cloud.sessionToken();if(token.isEmpty()&&(!recovery||!path.startsWith("/api/recovery/reset/")))throw new IOException("Entre na sua conta.");
                 c=(HttpURLConnection)new URL("https://cantos.umaamigaarquiteta.cloud"+path).openConnection();

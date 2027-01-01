@@ -18,3 +18,5 @@ body.auth-locked>header,body.auth-locked>main,body.auth-locked>nav{display:none!
 .auth-card #recoverPassword{background:transparent;color:#f1c66e}
 
 .recovery-link[hidden]{display:none!important}
+
+#authLoginHint{display:block;color:#d5b8cc;font-size:12px;line-height:1.4;margin-top:-8px}

@@ -6,14 +6,14 @@ ROOT = Path(__file__).resolve().parents[1]
 ANDROID = ROOT / "android/app/src/main/assets"
 WEB = ROOT / "servidor/web/mobile"
 GRADLE = ROOT / "android/app/build.gradle"
-WEB_REVISION = "abertura16"
+WEB_REVISION = "illustrated41"
 SHARED = (
     "abertura.mp4", "alignment.js", "app.js", "arte.jpg", "auth-gate.css",
     "auth-gate.js", "calendar.js", "contributions-adapter.js", "contributions-ui.js",
     "contributions.css", "emblema-hd.png", "enhancements.js", "header-art.svg",
     "intro.js", "knowledge.js", "logo.png", "painel-verde.webp", "qrcode.js",
     "recordings.js", "references.js", "style.css", "timeline.js", "tridente.svg",
-    "update-notice.js", "recovery-ui.js", "learning.js", "preceitos.js", "learning.css", "practice-tools.js",
+    "illustrated.css", "art-player-elder.webp", "art-drum.webp", "art-exu.webp", "art-caboclo.webp", "art-elder.webp", "art-emblem.webp", "art-singer.webp", "art-owl.webp", "art-candles.webp", "update-notice.js", "recovery-ui.js", "learning.js", "preceitos.js", "learning.css", "practice-tools.js",
 )
 
 def version():
@@ -114,3 +114,18 @@ def main():
     if args.check and changed: sys.exit(1)
 
 if __name__ == "__main__": main()
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

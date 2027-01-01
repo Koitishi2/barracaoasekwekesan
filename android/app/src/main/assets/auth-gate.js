@@ -9,7 +9,7 @@
  <p id="authDescription">Entre com sua conta ou crie um cadastro para continuar.</p>
  <form id="authForm">
  <label id="authNameWrap" hidden>Seu nome<input id="authName" autocomplete="name" maxlength="100"></label>
- <label>Nome de usuário<input id="authLogin" autocomplete="username" required minlength="3" maxlength="32"></label>
+ <label>Nome de usuário<input id="authLogin" autocomplete="username" autocapitalize="none" spellcheck="false" aria-describedby="authLoginHint" required minlength="3" maxlength="32"></label><small id="authLoginHint">Use o usuário cadastrado, sem espaços. Seu nome completo pode ser diferente.</small>
  <label>Senha<input id="authPassword" type="password" autocomplete="current-password" required></label>
  <button id="authSubmit" type="submit">Entrar</button>
  </form>
@@ -26,7 +26,7 @@
   get('authSubmit').textContent=value?'Criar conta':'Entrar';
   get('authSwitch').textContent=value?'Já tenho conta':'Criar conta';
   get('authPassword').autocomplete=value?'new-password':'current-password';
-  get('authPassword').minLength=value?10:1;
+  get('authPassword').minLength=10;
   get('authStatus').textContent='';get('authPassword').value='';
  }
  function enable(value){
@@ -71,6 +71,12 @@
  get('authSwitch').onclick=()=>mode(!register);
  get('authForm').onsubmit=e=>{
   e.preventDefault();if(busy)return;
+  const login=get('authLogin').value.trim();
+  if(!/^[a-z0-9._-]{3,32}$/i.test(login)){
+   get('authStatus').textContent='Informe o usuário cadastrado, com 3 a 32 letras sem acentos, números, ponto, traço ou sublinhado. Não use espaços.';
+   get('authLogin').focus();return;
+  }
+  if(get('authPassword').value.length<10){get('authStatus').textContent='A senha deve ter pelo menos 10 caracteres.';get('authPassword').focus();return;}
   enable(false);get('authStatus').textContent=register?'Criando conta…':'Entrando…';
   window.CloudSync.authenticate(get('authLogin').value,get('authPassword').value,get('authName').value,register);
  };

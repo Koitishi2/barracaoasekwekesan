@@ -71,8 +71,66 @@
   if(e.type==='loggedOut'||e.type==='sessionRequired'){++profileCheck;link.hidden=true;}
  };
  refreshLink();
+ const repeat=['repeat','Repita a nova senha','password','new-password'];
+ function matching(v){if(v.password!==v.repeat)throw Error('As senhas não coincidem.');}
  window.adminResetPassword=async id=>{
-  const result=await open('Redefinir senha temporária',[newPass],v=>api('admin-reset',{id,password:v.password}));
-  if(result)alert(result.message);return Boolean(result);
+  const result=await open('Redefinir senha temporária',[newPass,repeat],v=>{matching(v);return api('admin-reset',{id,password:v.password})});
+  return Boolean(result);
+ };
+ window.changeOwnPassword=async()=>{
+  const result=await open('Alterar minha senha',[['current','Senha atual','password','current-password'],newPass,repeat],v=>{matching(v);return api('change',{current:v.password===undefined?'':v.current,password:v.password})});
+  if(result){alert(result.message);if(window.CloudSync?.logout)CloudSync.logout();else document.getElementById('logout')?.click();}
+ };
+ window.renderSmsStatus=(root,request,send)=>{
+  const make=(tag,text,cls='')=>{const n=document.createElement(tag);n.textContent=text;if(cls)n.className=cls;return n};
+  const title=make('h2','Controle de SMS'),intro=make('p','Verifique a conexão do provedor e o último sinal dos aparelhos. Esta consulta não envia SMS.','contrib-muted');
+  const button=make('button','Verificar conexão','contrib-secondary'),out=make('div','');button.type='button';out.setAttribute('role','status');root.replaceChildren(title,intro,button,out);
+  async function check(){
+   button.disabled=true;out.textContent='Consultando o servidor…';
+   try{
+    const d=await request();out.replaceChildren();
+    const labels={online:'API conectada',invalid_key:'Chave recusada',unavailable:'API indisponível',unverified:'Conexão não verificada'};
+    out.append(make('p',d.configured?(d.provider+' · '+(labels[d.api]||'Não verificado')):'SMS não configurado.'));
+    for(const device of d.devices||[]){
+     const state=!device.enabled?'Desativado':device.recent?'Online pelo último sinal':'Sem sinal recente';
+     const date=device.lastHeartbeat?new Date(device.lastHeartbeat).toLocaleString('pt-BR'):'Indisponível';
+     out.append(make('p',device.name+' · '+state+(device.default?' · Padrão':'')+' · Último sinal: '+date,'contrib-muted'));
+    }
+    if(d.api==='online'&&!d.devices?.length)out.append(make('p','Nenhum aparelho vinculado.'));
+    out.append(make('p','Entrega de SMS não verificada por esta consulta.','contrib-muted'));
+    if(d.provider==='TextBee'&&send){
+     const form=make('form',''),label=make('label','Celular para um SMS de teste (DDD) '),phone=make('input',''),submit=make('button','Enviar um SMS de teste','contrib-secondary'),result=make('p','');
+     phone.type='tel';phone.required=true;phone.autocomplete='tel';submit.type='submit';result.setAttribute('role','status');
+     label.append(phone);form.append(label,submit,result);out.append(form);
+     form.onsubmit=async e=>{e.preventDefault();if(!confirm('Enviar um SMS de teste para '+phone.value+'? Pode haver custo da operadora.'))return;
+      submit.disabled=true;result.textContent='Solicitando envio…';
+      try{const r=await send({phone:phone.value,confirm:true});result.textContent=r.message;phone.value=''}
+      catch(err){result.textContent=err.message||'Falha no envio.'}finally{submit.disabled=false}
+     };
+    }
+   }catch(e){out.textContent=e.message||'Falha na consulta.'}finally{button.disabled=false}
+  }
+  button.onclick=check;if(!root.hidden)check();
+ };
+ window.renderUserSecurity=(root,users,selfId)=>{
+  const make=(tag,text,cls='')=>{const n=document.createElement(tag);n.textContent=text;if(cls)n.className=cls;return n};
+  root.replaceChildren();
+  root.append(make('h2','Usuários e senhas'),make('p','Redefina o acesso de outras contas. As sessões anteriores serão encerradas. Senhas existentes não são exibidas.','contrib-muted'));
+  const own=make('button','Alterar minha senha','contrib-secondary');own.type='button';own.onclick=()=>window.changeOwnPassword();root.append(own);
+  const search=make('input','');search.type='search';search.placeholder='Buscar nome ou usuário';search.setAttribute('aria-label','Buscar usuário');
+  const list=make('div','','contrib-directory-list'),status=make('p','','contrib-muted');status.setAttribute('role','status');root.append(search,list,status);
+  function draw(){
+   list.replaceChildren();
+   const q=search.value.trim().toLocaleLowerCase('pt-BR');
+   const rows=(Array.isArray(users)?users:[]).filter(u=>u.id!=='admin'&&u.id!==selfId&&(u.name+' '+(u.login||'')).toLocaleLowerCase('pt-BR').includes(q));
+   for(const u of rows){
+    const row=make('article','','contrib-person');row.append(make('strong',u.name),make('p',(u.login||'Sem usuário cadastrado')+' · '+(u.active?'Ativo':'Suspenso'),'contrib-muted'));
+    const b=make('button','Redefinir senha','contrib-secondary');b.type='button';b.disabled=!u.login;
+    b.onclick=async()=>{b.disabled=true;try{if(await window.adminResetPassword(u.id))status.textContent='Senha redefinida. Compartilhe a nova senha por um canal seguro.'}catch(e){status.textContent=e.message}finally{b.disabled=!u.login}};
+    row.append(b);list.append(row);
+   }
+   if(!rows.length)list.append(make('p','Nenhuma conta disponível para gestão.','contrib-muted'));
+  }
+  search.oninput=draw;draw();
  };
 })();

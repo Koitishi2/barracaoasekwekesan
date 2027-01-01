@@ -21,7 +21,7 @@ android {
         }
     }
     buildTypes {
-        debug { if (System.getenv("ASE_KEYSTORE_PATH")) signingConfig signingConfigs.testKey }
+        debug { if (project.hasProperty("qaInstall")) applicationIdSuffix ".qa"; if (System.getenv("ASE_KEYSTORE_PATH")) signingConfig signingConfigs.testKey }
         release { if (System.getenv("ASE_KEYSTORE_PATH")) signingConfig signingConfigs.testKey; debuggable false; minifyEnabled false }
     }
     compileOptions {

@@ -30,11 +30,38 @@ public final class CloudSync {
     @JavascriptInterface public boolean configured(){return !prefs.getString("token","").isEmpty();}
     @JavascriptInterface public String accountName(){return prefs.getString("account_name","");}
     @JavascriptInterface public void logout(){MonthlyNotifications.cancelAll(activity);prefs.edit().remove("token").remove("account_name").remove("verified_at").apply();event("loggedOut","Sessão encerrada neste aparelho.");}
-    @JavascriptInterface public void authenticate(final String login,final String password,final String name,final boolean register){if(closed)return;authJobs.execute(new Runnable(){public void run(){
-        try{JSONObject body=new JSONObject();body.put("login",login==null?"":login.trim().toLowerCase(java.util.Locale.ROOT));body.put("password",password==null?"":password);if(register)body.put("name",name==null?"":name.trim());
-            HttpURLConnection c=(HttpURLConnection)new URL(BASE+(register?"/api/register":"/api/login")).openConnection();c.setRequestMethod("POST");c.setConnectTimeout(20000);c.setReadTimeout(30000);c.setDoOutput(true);c.setRequestProperty("Content-Type","application/json; charset=utf-8");byte[] bytes=body.toString().getBytes(StandardCharsets.UTF_8);try(OutputStream out=c.getOutputStream()){out.write(bytes);}int status=c.getResponseCode();InputStream responseStream=status>=400?c.getErrorStream():c.getInputStream();String response=responseStream==null?"{}":read(responseStream);c.disconnect();if(status!=200&&status!=201)throw new IOException(new JSONObject(response).optString("error","Não foi possível entrar."));JSONObject account=new JSONObject(response);String token=account.getString("token"),accountName=account.optString("name",login==null?"":login.trim());prefs.edit().putString("token",token).putString("account_name",accountName).putLong("verified_at",System.currentTimeMillis()).apply();event("authenticated","Logado com sucesso como "+accountName+".");sync();
-        }catch(Exception e){event("error",e instanceof IOException&&!(e instanceof SocketTimeoutException)&&!(e instanceof UnknownHostException)&&e.getMessage()!=null&&e.getMessage().contains("incorretos")?e.getMessage():"Não foi possível entrar. Confira os dados e a conexão e tente novamente.");}
-    }});}
+    @JavascriptInterface public void authenticate(final String login,final String password,final String name,final boolean register){
+        if(closed)return;
+        authJobs.execute(()->{
+            HttpURLConnection c=null;
+            try{
+                JSONObject body=new JSONObject();
+                body.put("login",login==null?"":login.trim().toLowerCase(java.util.Locale.ROOT));
+                body.put("password",password==null?"":password);
+                if(register)body.put("name",name==null?"":name.trim());
+                c=(HttpURLConnection)new URL(BASE+(register?"/api/register":"/api/login")).openConnection();
+                c.setRequestMethod("POST");c.setConnectTimeout(20000);c.setReadTimeout(30000);
+                c.setDoOutput(true);c.setRequestProperty("Content-Type","application/json; charset=utf-8");
+                try(OutputStream out=c.getOutputStream()){out.write(body.toString().getBytes(StandardCharsets.UTF_8));}
+                int status=c.getResponseCode();
+                InputStream in=status>=400?c.getErrorStream():c.getInputStream();
+                JSONObject response=new JSONObject(in==null?"{}":read(in));
+                if(status!=200&&status!=201){
+                    String message=status==401?"Usuário ou senha incorretos. Use o nome de usuário cadastrado.":
+                        status==429?"Muitas tentativas. Aguarde alguns minutos e tente novamente.":
+                        status>=500?"Servidor temporariamente indisponível. Tente novamente.":
+                        response.optString("error","Não foi possível entrar.");
+                    event("error",message);return;
+                }
+                String token=response.getString("token"),accountName=response.optString("name",login==null?"":login.trim());
+                prefs.edit().putString("token",token).putString("account_name",accountName).putLong("verified_at",System.currentTimeMillis()).apply();
+                event("authenticated","Logado com sucesso como "+accountName+".");sync();
+            }catch(SocketTimeoutException e){event("error","O servidor demorou a responder. Verifique a conexão e tente novamente.");}
+            catch(IOException e){event("error","Sem conexão segura com o servidor. Verifique a internet e tente novamente.");}
+            catch(Exception e){event("error","Resposta inválida do servidor. Tente novamente mais tarde.");}
+            finally{if(c!=null)c.disconnect();}
+        });
+    }
     @JavascriptInterface public void validateSession(){
         if(closed)return;
         authJobs.execute(()->{

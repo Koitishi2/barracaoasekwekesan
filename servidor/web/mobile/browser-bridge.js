@@ -285,7 +285,7 @@
       const account = await response.json().catch(() => ({})); if (!response.ok || !account.token) throw new Error(account.error || 'Não foi possível entrar.');
       token = account.token; accountName = account.name || login; localStorage.setItem(SESSION_KEY, JSON.stringify({ token, name: accountName, verifiedAt: Date.now() }));
       cloud('authenticated', 'Logado com sucesso como '+accountName+'.'); await sync();
-    } catch (error) { cloud('error', error.name==='AbortError'?'O servidor demorou para responder. Tente novamente.':error.message || 'Não foi possível entrar.'); }
+    } catch (error) { cloud('error', error.name==='AbortError'?'O servidor demorou para responder. Tente novamente.':error instanceof TypeError?'Sem conexão com o servidor. Verifique a internet e tente novamente.':error.message || 'Não foi possível entrar.'); }
     finally { clearTimeout(timeout); }
   }
   function logout() { token = ''; accountName = ''; localStorage.removeItem(SESSION_KEY); cloud('loggedOut', 'Sessão encerrada neste aparelho.'); }

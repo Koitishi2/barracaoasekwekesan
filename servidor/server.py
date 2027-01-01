@@ -101,12 +101,12 @@ def bootstrap(root, token, admin_login="", admin_password=""):
     if len(token) < 32:
         raise ValueError("ASE_ADMIN_TOKEN precisa ter pelo menos 32 caracteres aleatórios.")
     with connect(root) as db:
-        row = db.execute("SELECT id FROM users WHERE id='admin'").fetchone()
+        row = db.execute("SELECT id,password_hash FROM users WHERE id='admin'").fetchone()
         if row:
             db.execute("UPDATE users SET token_hash=?,active=1 WHERE id='admin'", (digest(token),))
         else:
             db.execute("INSERT INTO users(id,name,token_hash,role,active) VALUES ('admin','Administrador',?,'admin',1)", (digest(token),))
-        if admin_login and admin_password:
+        if admin_login and admin_password and (not row or not row["password_hash"]):
             if not re.fullmatch(r"[a-z0-9._-]{3,32}",admin_login) or len(admin_password)<16:
                 raise ValueError("Credencial administrativa inválida.")
             salt=secrets.token_bytes(16);password_hash=hashlib.pbkdf2_hmac("sha256",admin_password.encode(),salt,210000).hex()
@@ -496,6 +496,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         contribution_path=urlsplit(self.path).path
+        if contribution_path=="/api/recovery/status": return recovery.sms_status(self)
         if contribution_path.startswith("/api/learning/"):
             return learning.handle(self,"GET",contribution_path,connect)
         if contribution_path.startswith("/api/contributions/"):

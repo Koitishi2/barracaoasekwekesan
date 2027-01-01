@@ -1,0 +1,16 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const source=fs.readFileSync('android/app/src/main/assets/app.js','utf8');
+const part=source.slice(source.indexOf('function cantoWords('),source.indexOf('function openCantoPlayer('));
+const ctx=vm.createContext({norm:s=>String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')});
+vm.runInContext(part,ctx);
+const exact={text:'Canta coruja',start:2,end:4,timing:'word',words:[{word:'Canta',start:2,end:2.7},{word:'coruja',start:2.7,end:4}]};
+assert.equal(ctx.cantoDisplayWords(exact)[1].start,2.7);
+const estimated=ctx.cantoDisplayWords({text:'Canta coruja',start:2,end:4,timing:'estimated-verse'});
+assert.equal(estimated.length,2);
+assert.equal(estimated[0].start,2);
+assert.equal(estimated[1].end,4);
+assert.ok(estimated[0].end===estimated[1].start);
+assert.equal(ctx.cantoDisplayWords({text:'Oi',start:4,end:2}).length,0);
+console.log('Karaoke timing tests passed');

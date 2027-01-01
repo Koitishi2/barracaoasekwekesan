@@ -32,10 +32,10 @@ def hash_token(value):
 def configured():
     return bool(os.environ.get("TEXTBEE_API_KEY")) or all(os.environ.get(k) for k in ("TWILIO_ACCOUNT_SID","TWILIO_AUTH_TOKEN","TWILIO_VERIFY_SERVICE_SID"))
 
-def textbee_send(phone, code):
+def textbee_send(phone, code, message=None):
     key=os.environ.get("TEXTBEE_API_KEY","")
     if not key: raise RuntimeError("TextBee não configurado.")
-    payload=json.dumps({"recipients":[phone],"message":"Ase Kwe Kesan: seu codigo de verificacao e "+code+". Expira em 10 minutos. Nao compartilhe."}).encode()
+    payload=json.dumps({"recipients":[phone],"message":message or "Ase Kwe Kesan: seu codigo de verificacao e "+code+". Expira em 10 minutos. Nao compartilhe."}).encode()
     req=Request("https://api.textbee.dev/api/v1/gateway/send-sms",data=payload,
         headers={"x-api-key":key,"Content-Type":"application/json"},method="POST")
     try:
@@ -164,16 +164,86 @@ def admin_reset(handler,data,connect):
     uid=str(data.get("id","")); password=str(data.get("password",""))
     if not re.fullmatch(r"[a-f0-9]{32}",uid) or not 10<=len(password)<=200: raise ValueError("Informe uma senha temporária de 10 a 200 caracteres.")
     with connect(handler.server.root) as db:
-        row=db.execute("SELECT id FROM users WHERE id=? AND active=1 AND id<>'admin' AND id<>?",(uid,admin["id"])).fetchone()
+        row=db.execute("SELECT id FROM users WHERE id=? AND removed_at IS NULL AND id<>'admin' AND id<>?",(uid,admin["id"])).fetchone()
         if not row: raise ValueError("Conta não encontrada.")
         set_password(db,uid,password)
         db.execute("DELETE FROM recovery_challenges WHERE user_id=?",(uid,))
+        from contributions import audit
+        audit(db,admin["id"],"password_reset",uid)
     return handler.reply(200,{"message":"Senha temporária definida. Compartilhe por canal seguro."})
+
+def sms_status(handler):
+    user=handler.require(admin=True)
+    if not user: return
+    key=os.environ.get("TEXTBEE_API_KEY","")
+    result={"provider":"TextBee" if key else "Twilio" if configured() else None,
+            "configured":configured(),"api":"unverified","devices":[],"checkedAt":int(time.time()),
+            "delivery":"not_tested"}
+    if not key: return handler.reply(200,result)
+    try:
+        req=Request("https://api.textbee.dev/api/v1/gateway/devices",headers={"x-api-key":key,"Accept":"application/json"})
+        with urlopen(req,timeout=12) as response: payload=json.load(response)
+        if not isinstance(payload.get("data"),list): raise ValueError()
+        result["api"]="online"
+        for item in payload["data"]:
+            if not isinstance(item,dict): continue
+            stamp=item.get("lastHeartbeat")
+            try:
+                from datetime import datetime
+                heartbeat=datetime.fromisoformat(stamp.replace("Z","+00:00")).timestamp()
+                age=time.time()-heartbeat
+                interval=max(1,min(1440,int(item.get("heartbeatIntervalMinutes") or 30)))*60
+                recent=0<=age<=2*interval
+            except (ValueError,TypeError,AttributeError,OverflowError):
+                recent=False
+            result["devices"].append({"name":str(item.get("name") or item.get("model") or "Aparelho")[:100],
+                "enabled":item.get("enabled") is True,"default":item.get("isDefault") is True,
+                "lastHeartbeat":stamp if isinstance(stamp,str) else None,
+                "recent":recent,"heartbeatEnabled":item.get("heartbeatEnabled") is True})
+    except Exception as exc:
+        from urllib.error import HTTPError
+        result["api"]="invalid_key" if isinstance(exc,HTTPError) and exc.code in (401,403) else "unavailable"
+    return handler.reply(200,result)
+
+def test_sms(handler,data,connect):
+    user=handler.require(admin=True)
+    if not user: return
+    if not os.environ.get("TEXTBEE_API_KEY"): raise ValueError("Teste disponível apenas com TextBee configurado.")
+    phone=phone_number(data.get("phone",""))
+    if data.get("confirm") is not True: raise ValueError("Confirme o envio de um SMS de teste.")
+    now=int(time.time())
+    with connect(handler.server.root) as db:
+        db.execute("BEGIN IMMEDIATE")
+        limit(db,"admin-test:"+user["id"],phone,now)
+    textbee_send(phone,"",message="Ase Kwe Kesan: SMS de teste do painel. Nenhum codigo necessario.")
+    with connect(handler.server.root) as db:
+        from contributions import audit
+        audit(db,user["id"],"sms_test_requested",hash_token(phone))
+    return handler.reply(200,{"message":"Envio solicitado ao TextBee. Confira a chegada no celular."})
+
+def change_password(handler,data,connect):
+    user=handler.user()
+    if not user: return handler.reply(401,{"error":"Entre na sua conta."})
+    current=str(data.get("current","")); password=str(data.get("password",""))
+    if not 10<=len(password)<=200: raise ValueError("A senha deve ter de 10 a 200 caracteres.")
+    with connect(handler.server.root) as db:
+        db.execute("BEGIN IMMEDIATE")
+        row=db.execute("SELECT password_salt,password_hash FROM users WHERE id=? AND active=1",(user["id"],)).fetchone()
+        if not row or not row["password_salt"] or not hmac.compare_digest(
+            hashlib.pbkdf2_hmac("sha256",current.encode(),bytes.fromhex(row["password_salt"]),210000).hex(),row["password_hash"] or ""):
+            raise ValueError("Senha atual inválida.")
+        set_password(db,user["id"],password)
+        db.execute("DELETE FROM recovery_challenges WHERE user_id=?",(user["id"],))
+        from contributions import audit
+        audit(db,user["id"],"password_changed",user["id"])
+    return handler.reply(200,{"message":"Senha alterada. Entre novamente com a nova senha."})
 
 def handle(handler,path,connect):
     try:
         data=json.loads(handler.read_exact(handler.length(8192)))
         if path=="/api/recovery/admin-reset": return admin_reset(handler,data,connect)
+        if path=="/api/recovery/change": return change_password(handler,data,connect)
+        if path=="/api/recovery/test-sms": return test_sms(handler,data,connect)
         match=re.fullmatch(r"/api/recovery/(link|reset)/(start|finish)",path)
         if not match: return handler.reply(404,{"error":"Rota não encontrada."})
         return (start if match[2]=="start" else finish)(handler,data,connect,match[1])

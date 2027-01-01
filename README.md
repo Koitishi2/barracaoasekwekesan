@@ -2,6 +2,11 @@
 
 Aplicativo Android e versão web instalável para aprender pontos, compartilhar gravações e acompanhar a mensalidade do barracão.
 
+## Karaokê do player
+
+- O realce dourado acompanha o relógio do áudio por palavra. Quando não há tempos revisados, o player identifica a sincronia como estimada.
+- Android e web compartilham os arquivos de interface gerados por tools/sync_web.py.
+
 ## Transcrição no servidor
 
 - Qwen Audio ASR é consultado primeiro quando chave, workspace e região estão configurados no painel. Gemini assume em caso de falha. Os resultados seguem para revisão de versos e tempos.

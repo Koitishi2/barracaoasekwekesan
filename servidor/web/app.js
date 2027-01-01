@@ -7,7 +7,7 @@
   const suggestions=document.getElementById('suggestions').closest('section');
   const keys=document.querySelector('.admin-settings');
   const catalog=document.getElementById('songs').closest('section');
-  const entries=[['Cartelas',contrib],['Acervo',catalog],['Revisões',document.getElementById('reviewSection')],['Sugestões',suggestions],['Transcrição',keys]];
+  const entries=[['SMS',document.getElementById('smsStatusPanel')],['Usuários e senhas',document.getElementById('userSecurityPanel')],['Cartelas',contrib],['Acervo',catalog],['Revisões',document.getElementById('reviewSection')],['Sugestões',suggestions],['Transcrição',keys]];
   const nav=document.createElement('nav');nav.className='admin-tabs';nav.setAttribute('aria-label','Áreas do painel');
   const panels=[];
   function show(i){
@@ -19,6 +19,13 @@
    const button=document.createElement('button');button.type='button';button.textContent=label;button.onclick=()=>show(i);nav.append(button);
   });
   admin.append(nav,...panels);show(0);
+  window.renderSmsStatus?.(document.getElementById('smsStatusPanel'),async()=>(await api('/api/recovery/status')).json(),body=>window.RecoveryWeb('/api/recovery/test-sms',body));
+  const security=document.getElementById('userSecurityPanel');
+  security.textContent='Carregando usuários…';
+  api('/api/contributions/admin/list').then(r=>r.json()).then(d=>{
+   if(!Array.isArray(d.users))throw Error(d.error||'Não foi possível carregar os usuários.');
+   window.renderUserSecurity?.(security,d.users,me?.id);
+  }).catch(e=>{security.textContent=e.message});
   placeholders.push([null,nav],...panels.map(p=>[null,p]));
  };
  window.closeAdminTabs=()=>{

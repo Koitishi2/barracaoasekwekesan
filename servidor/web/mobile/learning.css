@@ -391,3 +391,34 @@ main>.home-welcome,.learn-hero,.contrib-hero{animation:aurora-enter .35s ease-ou
 @keyframes pre-confetti{0%{opacity:0;transform:translateY(0) rotate(0)}18%{opacity:1}100%{opacity:0;transform:translateY(-95px) rotate(220deg)}}
 @media(max-width:430px){.pre-hero h1,.pre-hero .pre-kicker{max-width:70%}}
 @media(prefers-reduced-motion:reduce){.pre-shell *, .pre-shell *::after{animation:none!important;transition:none!important}}
+
+/* Ambient motion uses SVG transforms and opacity for low rendering cost. */
+.monthly-smoke,.elder-smoke{transform-box:fill-box;transform-origin:50% 100%;pointer-events:none}
+.monthly-smoke{animation:incense-rise 4s ease-in-out infinite;opacity:.55}
+.monthly-smoke-right{animation-delay:-2s}
+@keyframes incense-rise{
+  0%,100%{transform:translate(0,0) skewX(0deg);opacity:.42}
+  30%{transform:translate(3px,-3px) skewX(7deg);opacity:.72}
+  65%{transform:translate(-3px,-5px) skewX(-7deg);opacity:.48}
+}
+.elder-incense-art{width:150px;max-width:100%;margin:8px 0;border-radius:12px;background:radial-gradient(ellipse at 35% 80%,#71445a66,transparent 72%);overflow:hidden}
+.elder-incense-art svg{display:block;width:100%}
+.elder-smoke{animation:elder-incense-rise 4.8s ease-in-out infinite;opacity:.6}
+@keyframes elder-incense-rise{
+  0%,100%{transform:translate(0,0) skewX(0deg);opacity:.4}
+  35%{transform:translate(4px,-2px) skewX(8deg);opacity:.8}
+  70%{transform:translate(-3px,-5px) skewX(-6deg);opacity:.55}
+}
+.house-serpent-orbit{position:absolute;inset:0;width:100%;height:100%;z-index:3;pointer-events:none}
+.house-serpents{transform-box:view-box;transform-origin:50% 50%;animation:house-serpents-turn 9s linear infinite}
+@keyframes house-serpents-turn{to{transform:rotate(360deg)}}
+.house-emblem-image{z-index:2}
+@media(prefers-reduced-motion:reduce){
+ .monthly-smoke,.elder-smoke,.house-serpents,.monthly-flame{animation:none!important}
+}
+
+/* Ambient accents on the learning path and the active karaoke line. */
+.learn-hero .learn-art .ring{animation-duration:16s}
+.learn-badge.earned>span{animation:badge-glimmer 3.4s ease-in-out infinite}
+@keyframes badge-glimmer{0%,100%{transform:scale(1);opacity:.85}50%{transform:scale(1.07);opacity:1}}
+@media(prefers-reduced-motion:reduce){.learn-badge.earned>span{animation:none!important}}

@@ -32,7 +32,7 @@
   const makeSave=(isFavorite)=>{
    const button=document.createElement('button');button.type='button';button.className='player-save '+(isFavorite?'save-favorite':'save-practice');
    const contains=()=> (isFavorite?get():practiceGet()).includes(player.dataset.songId);
-   const render=()=>{const on=contains();button.setAttribute('aria-pressed',String(on));button.textContent=isFavorite?(on?'★ Nos favoritos':'☆ Salvar nos favoritos'):(on?'✓ Na minha prática':'＋ Adicionar à prática')};
+   const render=()=>{const on=contains();button.setAttribute('aria-pressed',String(on));button.textContent=isFavorite?(on?'★ Nos favoritos':'♡ Favoritar'):(on?'✓ Na minha prática':'＋ Adicionar à prática')};
    button.onclick=()=>{(isFavorite?favorite:practiceToggle)(player.dataset.songId);render();button.classList.remove('save-feedback');void button.offsetWidth;button.classList.add('save-feedback')};
    render();return button;
   };
@@ -47,6 +47,8 @@
   const report=document.createElement('details');report.className='suggestion-box';report.innerHTML='<summary>Sugerir correção da letra</summary><p>Envie uma sugestão para a equipe revisar. Ela não altera o canto publicado automaticamente.</p><textarea maxlength="1000" aria-label="Sua sugestão de correção" placeholder="Escreva o verso e a correção sugerida"></textarea><button type="button" class="rec-btn">Enviar sugestão</button><span class="suggestion-status" role="status"></span>';
   const submit=report.querySelector('button'),field=report.querySelector('textarea'),reportStatus=report.querySelector('.suggestion-status');submit.onclick=()=>{const text=field.value.trim();if(text.length<4){reportStatus.textContent='Escreva uma sugestão com pelo menos 4 caracteres.';return}if(!window.CloudSync?.suggest){reportStatus.textContent='Envio de sugestões disponível no APK conectado.';return}submit.disabled=true;reportStatus.textContent='Enviando para revisão…';CloudSync.suggest(player.dataset.songId,text)};
   actions.before(saveTools);actions.append(loop);actions.after(status,report);
+  const more=document.createElement('button');more.type='button';more.textContent='⋯';more.setAttribute('aria-expanded','false');more.className='player-more-trigger';more.setAttribute('aria-label','Opções do player');panel.querySelector('.player-head').append(more);
+  more.onclick=()=>{const open=panel.classList.toggle('show-player-options');more.setAttribute('aria-expanded',String(open));more.textContent=open?'×':'⋯';more.setAttribute('aria-label',open?'Fechar opções do player':'Opções do player')};
   loop.onclick=()=>{if(loopStart===null){loopStart=player.currentTime;status.textContent='Início em '+fmt(loopStart)+'. Toque de novo no fim do trecho.';loop.classList.add('active')}else if(loopEnd===null){loopEnd=player.currentTime;if(loopEnd<=loopStart+0.5){loopStart=loopEnd=null;status.textContent='Trecho curto demais. Marque o início novamente.';loop.classList.remove('active')}else status.textContent='Repetindo '+fmt(loopStart)+'–'+fmt(loopEnd)+'. Toque novamente para limpar.'}else{loopStart=loopEnd=null;loop.classList.remove('active');status.textContent='Repetição de trecho desativada.'}};
   player.addEventListener('timeupdate',()=>{if(loopStart!==null&&loopEnd!==null&&player.currentTime>=loopEnd)player.currentTime=loopStart});
  }
@@ -67,3 +69,5 @@
  });
  observer.observe(document.body,{childList:true,subtree:true});
 })();
+
+/* Keep advanced controls available without crowding the karaoke frame. */

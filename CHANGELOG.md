@@ -1,5 +1,10 @@
 # Histórico de versões
 
+## 0.0.92
+
+- Atualiza o APK e a interface web em conjunto.
+- Inclui a correção dos testes de aprovação de pagamentos e os ajustes do painel web da versão anterior.
+
 ## 0.0.84 — Correção de login e destaque do karaokê
 
 - Login Android separado da fila de sincronização.

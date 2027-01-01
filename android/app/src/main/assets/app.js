@@ -15,7 +15,7 @@ const paths={
  update:'<path d="M12 3v12m-5-5 5 5 5-5M5 20h14"/>'
 };
 const ico=n=>'<svg class="ico" data-icon="'+n+'" viewBox="0 0 24 24" aria-hidden="true">'+paths[n]+'</svg>';
-const navs=[['home','Início','home'],['learning','Aprender','book'],['preceitos','Preceitos','candle'],['recordings','Gravar','mic'],['more','Mais','more']];
+const navs=[['home','Início','home'],['learning','Aprender','book'],['preceitos','Preceitos','candle'],['contributions','Mensalidade','calendar'],['more','Mais','more']];
 let page='home',section='',query='',songQueue=[],songIndex=-1,activeCantoRows=[],authPending=false;
 function refreshAccountIndicator(){const bar=$('accountIndicator');if(!bar||!window.CloudSync)return;const active=CloudSync.configured();bar.hidden=!active;if(active)$('accountLabel').textContent=CloudSync.accountName()||'Conta'}
  const navRoot=$('nav');
@@ -200,3 +200,10 @@ window.pauseForBackground=()=>{audio.pause();document.querySelectorAll('audio,vi
 window.resumeFromBackground=()=>window.resumeIntro?.();
 refreshAccountIndicator();$('accountLogout').onclick=()=>{if(!window.CloudSync)return;const button=$('accountLogout');button.disabled=true;button.textContent='Saindo…';const notice=document.createElement('div');notice.id='logoutNotice';notice.className='logout-notice';notice.setAttribute('role','status');notice.textContent='Encerrando sessão…';main.prepend(notice);CloudSync.logout();refreshAccountIndicator();setTimeout(()=>{button.disabled=false;button.textContent='Sair'},500)};go('home',true);
 
+
+window.openPaymentReview=()=>{
+ if(!window.AdminPaymentAlerts||!window.CloudSync?.configured())return;
+ if(!AdminPaymentAlerts.takeReview())return;
+ sessionStorage.setItem('openPaymentReview','1');go('contributions');
+};
+window.addEventListener('DOMContentLoaded',()=>setTimeout(window.openPaymentReview,1000));

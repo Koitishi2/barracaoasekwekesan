@@ -75,6 +75,7 @@ public final class AdminPaymentAlerts {
 
     static void disable(Context c){
 
+        stop();
         prefs(c).edit().clear().apply();
 
         ((JobScheduler)c.getSystemService(Context.JOB_SCHEDULER_SERVICE)).cancel(JOB);
@@ -83,13 +84,24 @@ public final class AdminPaymentAlerts {
 
     }
 
-    static void start(Context c){
+    private static ScheduledExecutorService foreground;
+    static synchronized void start(Context c){
         if(!prefs(c).getBoolean("enabled",false)||!allowed(c))return;
-        schedule(c);
-        new Thread(()->check(c.getApplicationContext())).start();
+        JobScheduler jobs=(JobScheduler)c.getSystemService(Context.JOB_SCHEDULER_SERVICE);
+        if(jobs.getPendingJob(JOB)==null)schedule(c);
+        if(foreground!=null&&!foreground.isShutdown())return;
+        Context app=c.getApplicationContext();
+        foreground=Executors.newSingleThreadScheduledExecutor();
+        foreground.scheduleWithFixedDelay(()->check(app),0,10,TimeUnit.SECONDS);
     }
-
-    static void stop(){}
+    static synchronized void stop(){
+        if(foreground!=null){foreground.shutdownNow();foreground=null;}
+    }
+    @JavascriptInterface public boolean takeReview(){
+        android.content.Intent i=activity.getIntent();
+        if(i==null||!i.getBooleanExtra("payment_review",false))return false;
+        i.removeExtra("payment_review");return true;
+    }
 
     private static void check(Context c){
 
@@ -139,7 +151,7 @@ public final class AdminPaymentAlerts {
 
                 if(known.contains(id))continue;
 
-                Intent open=new Intent(c,MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                Intent open=new Intent(c,MainActivity.class).putExtra("payment_review",true).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP);
 
                 PendingIntent tap=PendingIntent.getActivity(c,id.hashCode(),open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
 

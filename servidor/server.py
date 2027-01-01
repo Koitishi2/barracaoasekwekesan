@@ -707,7 +707,7 @@ class Handler(BaseHTTPRequestHandler):
             return recovery.handle(self,recovery_path,connect)
         contribution_path=urlsplit(self.path).path
         if contribution_path.startswith("/api/contributions/"):
-            return contributions.handle(self,"POST",contribution_path,connect,digest)
+            return contributions.handle(self,"POST",contribution_path,connect,digest,lambda: transcription_keys(self.server.root))
         path = urlsplit(self.path).path
         suggestion=re.fullmatch(r"/api/songs/([a-f0-9]{32})/suggestions",path)
         if suggestion:

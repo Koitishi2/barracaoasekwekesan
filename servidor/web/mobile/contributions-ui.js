@@ -11,7 +11,7 @@
  const roles=[['filho','Filho'],['admin','Administrador']];
  window.renderContributions=async function(root,api){
   let selectedPerson=null,historyYear=String(new Date().getFullYear()),historyData=null,selectedMonth=new Date().getMonth(),personQuery='',personRequest=0;
-  let month=monthNow(),state=null,amount=100,adminData=null,serial=0,adminTab='pessoas',paymentAlerts=[];
+  let month=monthNow(),state=null,amount=100,adminData=null,serial=0,adminTab='pagamentos',paymentAlerts=[],paymentFilter='pending';
   root.replaceChildren();
   const wrap=el('div','','contrib-wrap');root.append(wrap);
   const message=el('p','','contrib-message');message.setAttribute('role','status');
@@ -103,25 +103,40 @@
    if(state?.role!=='admin')return;
    try{
     const result=await call('admin/notifications');
-    paymentAlerts=Array.isArray(result.notifications)?result.notifications:[];
+    const incoming=Array.isArray(result.notifications)?result.notifications:[];
+    if(!window.AdminPaymentAlerts&&'Notification' in window&&Notification.permission==='granted'){
+     const old=new Set(paymentAlerts.map(x=>x.id));
+     if(paymentAlerts.length)for(const item of incoming)if(!old.has(item.id)){
+      try{const n=new Notification(item.kind==='validated'?'Comprovante validado pela IA':'Pagamento aguardando aprovação',{body:item.name+' · '+monthLabel(item.month),tag:item.id});n.onclick=()=>{window.focus();month=item.month;adminTab='pagamentos';paymentFilter='pending';load();n.close()}}catch(_){}
+     }
+    }
+    paymentAlerts=incoming;
     const banner=wrap.querySelector('.contrib-alert-banner');
     if(banner)paintPaymentAlerts(banner);
    }catch(_){}
   }
   function paintPaymentAlerts(banner){
    banner.replaceChildren();
-   const title=el('strong',paymentAlerts.length+' confirmação(ões) aguardando aprovação');
+   const pending=paymentAlerts.filter(x=>x.kind!=='validated');
+   const title=el('strong',pending.length+' pagamento(s) aguardando aprovação');
    banner.append(title);
-   if(paymentAlerts.length){
-    const latest=paymentAlerts[0];
+   if(pending.length){
+    const latest=pending[0];
     banner.append(el('p',latest.name+' · '+monthLabel(latest.month),'contrib-muted'));
     banner.append(button('Ver pagamentos pendentes',run(async()=>{
-     month=latest.month;adminTab='pagamentos';await load();
+     month=latest.month;adminTab='pagamentos';paymentFilter='pending';await load();
     }),'contrib-btn'));
    }
+   if(!window.AdminPaymentAlerts&&'Notification' in window&&Notification.permission!=='granted'){
+    banner.append(button('Ativar avisos neste navegador',async()=>{
+     try{await Notification.requestPermission()}catch(_){}
+    },'contrib-secondary'));
+   }
+   const validated=paymentAlerts.filter(x=>x.kind==='validated');
+   if(validated.length)banner.append(el('p',validated.length+' comprovante(s) validado(s) pela IA nas últimas 24h. Confira o crédito no extrato.','contrib-muted'));
    if(window.AdminPaymentAlerts){
-    banner.append(el('small','O monitoramento mantém uma notificação permanente enquanto estiver ativo.','contrib-muted'));
-    banner.append(button('Ativar avisos em tempo real no Android',()=>window.AdminPaymentAlerts.enable(),'contrib-secondary'));
+    banner.append(el('small','Avisos imediatos com o app aberto. Em segundo plano, a verificação é periódica e depende do Android.','contrib-muted'));
+    banner.append(button('Ativar notificações no Android',()=>window.AdminPaymentAlerts.enable(),'contrib-secondary'));
     banner.append(button('Desativar monitoramento',()=>window.AdminPaymentAlerts.disable(),'contrib-secondary'));
    }
   }
@@ -150,7 +165,7 @@
    const shown=displayStatus(payment.status,state.deadline),badge=el('span',statusText[shown],'contrib-badge '+shown);c.append(badge);
    if(payment.status==='paid'){
     const date=payment.paid_date?' em '+payment.paid_date.split('-').reverse().join('/'):'';
-    c.append(el('p','Pagamento confirmado pela gestão'+date+' · R$ '+Number(payment.amount).toLocaleString('pt-BR',{minimumFractionDigits:2}),'contrib-muted'));
+    c.append(el('p',(payment.source==='ai_receipt'?'Comprovante validado pela IA':'Pagamento confirmado pela gestão')+date+' · R$ '+Number(payment.amount).toLocaleString('pt-BR',{minimumFractionDigits:2}),'contrib-muted'));
    }
    c.append(el('p','Olá, '+state.name+'. O valor mínimo é R$ 100,00.'));
    const [vw,vi]=field('Valor da contribuição (R$)','number',amount,{min:100,max:999999,step:1,required:true});
@@ -220,16 +235,16 @@
       const url=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(Error('Falha ao ler arquivo.'));reader.readAsDataURL(f)});
       receipt={mime:f.type,data:String(url).split(',')[1]};
      }
-     await call('report',{month,amount,receipt});message.textContent='Pagamento informado. Aguarde a confirmação do administrador.';await load()
+     const result=await call('report',{month,amount,receipt});message.textContent=result.receiptValidated?'Comprovante validado pela IA. Pagamento registrado para conferência da gestão.':'Pagamento informado. Aguarde a confirmação do administrador.';await load()
     })));
    }
-   c.append(el('p','O administrador confirma o recebimento. Informar pagamento não comprova a transferência.','contrib-muted'));
+   c.append(el('p','O comprovante enviado será lido pela IA do Gemini para conferir beneficiário, valor e data. A confirmação baseada no documento pode ser revista pela gestão.','contrib-muted'));
    wrap.append(c);
    if(state.role==='admin'&&adminData)drawAdmin();
    wrap.append(message);
   }
   function drawAdmin(){
-   const c=card('Gestão da contribuição','Selecione um assunto para consultar ou alterar.');
+   const c=card('Gestão da contribuição','Confira os pagamentos em revisão e registre a data do crédito.');
    const members=adminData.users.filter(u=>u.role!=='admin'&&u.active);
    const panels={},nav=el('div','','contrib-tabs');nav.setAttribute('role','navigation');nav.setAttribute('aria-label','Gestão de contribuições');
    const choosePerson=async uid=>{
@@ -267,12 +282,20 @@
      prev.disabled=page===0;next.disabled=page===pages-1;bar.append(prev,el('span','Página '+(page+1)+' de '+pages),next);panel.append(bar)
     }refresh()
    };
-   pagination(panels.pagamentos,[...members].sort((a,b)=>Number(b.status==='review')-Number(a.status==='review')||a.name.localeCompare(b.name,'pt-BR')),u=>{
+   const filters=el('div','','contrib-payment-filters');
+   for(const [key,label] of [['pending','Aguardando aprovação'],['all','Todos os pagamentos']]){
+    const b=button(label,()=>{paymentFilter=key;window.contribPage_payments=0;draw()},'contrib-secondary');
+    b.setAttribute('aria-pressed',String(paymentFilter===key));filters.append(b);
+   }
+   const paymentList=el('div','','contrib-payment-list');panels.pagamentos.append(filters,paymentList);
+   const visible=paymentFilter==='pending'?members.filter(u=>u.status==='review'):members;
+   pagination(paymentList,[...visible].sort((a,b)=>Number(b.status==='review')-Number(a.status==='review')||a.name.localeCompare(b.name,'pt-BR')),u=>{
     const row=el('article','','contrib-person contrib-payment-card');const shown=displayStatus(u.status,u.deadline||adminData.deadline);row.append(el('b',u.name),el('span',statusText[shown],'contrib-badge '+shown));
     const [aw,ai]=field('Valor (R$)','number',u.amount||100,{min:Number(u.amount)===50?50:100,max:999999,step:1});row.append(aw);
     const intent=adminData.intents?.find(x=>x.user_id===u.id);
+    if(u.status==='review')row.append(el('p','Confira o crédito no extrato antes de aprovar.','contrib-muted'));
     if(intent && u.status!=='paid')row.append(el('p','Pix iniciado no app · pagamento ainda não confirmado','contrib-muted'));
-    const [dw,di]=field('Data do pagamento conferido','date',u.paid_date||'');
+    const [dw,di]=field('Data do pagamento conferido','date',u.paid_date||new Date().toLocaleDateString('sv-SE'));
     row.append(dw);
     if(adminData.receipts?.includes(u.id)){
      const review=el('div','','contrib-receipt-review');

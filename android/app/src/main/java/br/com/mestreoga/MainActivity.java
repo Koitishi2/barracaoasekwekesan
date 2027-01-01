@@ -207,6 +207,7 @@ public class MainActivity extends Activity {
         if(web!=null)web.evaluateJavascript("window.calendarExportStatus && window.calendarExportStatus("+ok+")",null);
     }
     @Override protected void onPause() {
+        AdminPaymentAlerts.stop();
         getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if(recordings!=null&&recordings.isRecording())recordings.stop();
         boolean requestingMicrophone=audioRequest!=null||(recordings!=null&&recordings.isMicrophonePermissionPending());
@@ -218,7 +219,12 @@ public class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         AdminPaymentAlerts.start(this);
+        if(web!=null)web.evaluateJavascript("window.openPaymentReview && window.openPaymentReview()",null);
         if (web != null) web.evaluateJavascript("window.resumeFromBackground && window.resumeFromBackground()", null);
+    }
+    @Override protected void onNewIntent(android.content.Intent intent){
+        super.onNewIntent(intent);setIntent(intent);
+        if(web!=null)web.evaluateJavascript("window.openPaymentReview && window.openPaymentReview()",null);
     }
     @Override protected void onDestroy() {
         if(contributions!=null)contributions.close();

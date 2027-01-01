@@ -1,5 +1,11 @@
 # Histórico de versões
 
+## 0.0.94
+
+- Mensalidade na barra inferior e Gravar em Mais.
+- Fila de aprovação e leitura de comprovantes com Gemini.
+- Avisos de pagamentos e melhorias na gestão.
+
 ## 0.0.93
 
 - Remove a permissão de instalação de pacotes e abre a página oficial de releases no navegador.

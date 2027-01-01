@@ -33,7 +33,7 @@ window.MonthlyIcon=()=>'<svg class="monthly-icon" viewBox="0 0 32 32" aria-hidde
   flush().then(()=>api('home')).then(d=>{data=d;const box=root.querySelector('#learnHomeStats');if(box)box.innerHTML='<div class="learn-kicker">MEU PERCURSO</div><h2>Fundamentos do Axé</h2>'+summary(d.stats)+'<p>'+d.stats.learned+' pontos aprendidos · '+d.stats.weekly+' nesta semana · '+d.stats.weeklyListens+' escutas nesta semana</p>'}).catch(()=>{const box=root.querySelector('#learnHomeStats');if(box)box.innerHTML='<p>Entre na conta para acompanhar seu progresso.</p>'});
  };
  window.learningMore=main=>{
-  const root=shell(main,'<h1 class="learn-heading">Mais recursos</h1><div class="learn-grid">'+[['calendar','▦','Calendário','Agenda da casa'],['library','▤','Acervo','Textos e estudos'],['contributions',window.MonthlyIcon(),'Mensalidade','Contribuições e gestão'],['updates','↓','Atualizações','Versão do aplicativo'],['learning','★','Aprendizagem','Trilhas e conquistas']].map(([p,i,t,d])=>'<button class="learn-tile" data-go="'+p+'"><span>'+i+'</span><b>'+t+'</b><small>'+d+'</small></button>').join('')+'</div>');bind(root,()=>{});
+  const root=shell(main,'<h1 class="learn-heading">Mais recursos</h1><div class="learn-grid">'+[['calendar','▦','Calendário','Agenda da casa'],['library','▤','Acervo','Textos e estudos'],['recordings','●','Gravar','Registrar e compartilhar'],['updates','↓','Atualizações','Versão do aplicativo'],['learning','★','Aprendizagem','Trilhas e conquistas']].map(([p,i,t,d])=>'<button class="learn-tile" data-go="'+p+'"><span>'+i+'</span><b>'+t+'</b><small>'+d+'</small></button>').join('')+'</div>');bind(root,()=>{});
  };
  window.learningScreen=main=>{
   const root=shell(main,'<p role="status">Carregando aprendizagem…</p>');

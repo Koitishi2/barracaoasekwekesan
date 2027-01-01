@@ -99,7 +99,7 @@
   }
   let alertPoll=0;
   async function refreshPaymentAlerts(){
-   if(!wrap.isConnected){clearInterval(alertPoll);return}
+   if(wrap.isConnected===false){clearInterval(alertPoll);return}
    if(state?.role!=='admin')return;
    try{
     const result=await call('admin/notifications');

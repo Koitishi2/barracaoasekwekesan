@@ -58,9 +58,9 @@ async function testReceipt(file){
  const amountLabel=find('Valor (R$)'),dateLabel=find('Data do pagamento conferido');
  assert.equal(amountLabel.children[0].value,'150');
  assert.equal(dateLabel.children[0].value,'2026-12-23');
- await find('Confirmar recebimento').onclick();
+ await find('Aprovar pagamento').onclick();
  assert.equal(calls.filter(([p])=>p.endsWith('/admin/payment')).length,0);
- approved=true;await find('Confirmar recebimento').onclick();
+ approved=true;await find('Aprovar pagamento').onclick();
  const payment=calls.find(([p])=>p.endsWith('/admin/payment'))[1];
  assert.equal(payment.amount,150);assert.equal(payment.paidDate,'2026-12-23');assert.equal(payment.status,'paid');
 }

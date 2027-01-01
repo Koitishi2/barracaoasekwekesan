@@ -85,7 +85,7 @@ public final class UpdateManager {
     static File apkFile(MainActivity activity){return new File(new File(activity.getCacheDir(),"updates"),"app.apk");}
     @JavascriptInterface public void download(){
         Release r=release;
-        if(closed||r==null){event("error","Verifique a atualização antes de baixar.");return;}
+        if(closed||r==null){event("downloadError","Verifique a atualização antes de baixar.");return;}
         if(!downloading.compareAndSet(false,true))return;
         ready=false;
         event("progress","Iniciando download…",0);
@@ -171,4 +171,5 @@ public final class UpdateManager {
         catch(Exception ignored){}
     }
     void close(){closed=true;jobs.shutdown();}
-}
+}
+

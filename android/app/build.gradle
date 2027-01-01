@@ -6,8 +6,8 @@ android {
         applicationId 'br.com.mestreoga.coequecan'
         minSdk 26
         targetSdk 34
-        versionCode 95
-        versionName '0.0.95'
+        versionCode 96
+        versionName '0.0.96'
     }
     buildFeatures { buildConfig true }
     signingConfigs {
@@ -29,3 +29,6 @@ android {
         targetCompatibility JavaVersion.VERSION_1_8
     }
 }
+
+// Keep Portuguese source strings stable on Windows and CI.
+tasks.withType(JavaCompile).configureEach { options.encoding = "UTF-8" }

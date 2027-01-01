@@ -1,5 +1,11 @@
 # Histórico de versões
 
+## 0.0.96
+
+- Corrige a acentuação dos avisos de pagamentos.
+- Exibe falhas de download no atualizador.
+- Reforça as regras de privacidade de backup Android e a verificação de textos no CI.
+
 ## 0.0.95
 
 - Restaura download e instalação de atualização dentro do aplicativo.

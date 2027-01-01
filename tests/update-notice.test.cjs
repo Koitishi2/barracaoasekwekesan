@@ -16,3 +16,10 @@ intro.hidden=true;observer();assert.equal(append,1);
 buttons['#noticeDownload'].onclick();assert.equal(downloads,1);assert.equal(append,0);
 window.updateEvent({type:'available',message:'Versão nova'});assert.equal(append,0);
 console.log('OK aviso ao abrir, espera da abertura, download e deduplicação');
+
+window.updateEvent({type:'downloadError',message:'Falha no download.'});
+assert.equal(append,1);
+assert.equal(buttons['.download-message'].textContent,'Falha no download.');
+assert.equal(buttons['#downloadClose'].hidden,false);
+buttons['#downloadClose'].onclick();assert.equal(append,0);
+console.log('OK erro de download visível e fechamento');

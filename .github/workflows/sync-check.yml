@@ -29,4 +29,5 @@ jobs:
       - run: node --test tests/pwa.test.cjs
       - run: node --test tests/listen-celebration.test.cjs
       - run: python -m unittest discover -s tests -p test_playlists.py
+      - run: python -m unittest discover -s tests -p test_text_encoding.py
       - run: node tests/pix-bank-picker.test.cjs

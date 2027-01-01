@@ -141,7 +141,7 @@ public final class AdminPaymentAlerts {
 
             NotificationManager manager=(NotificationManager)c.getSystemService(Context.NOTIFICATION_SERVICE);
 
-            if(Build.VERSION.SDK_INT>=26)manager.createNotificationChannel(new NotificationChannel("admin-payments","ConfirmaÃ§Ãµes de pagamento",NotificationManager.IMPORTANCE_HIGH));
+            if(Build.VERSION.SDK_INT>=26)manager.createNotificationChannel(new NotificationChannel("admin-payments","Confirmações de pagamento",NotificationManager.IMPORTANCE_HIGH));
 
             JSONArray updated=new JSONArray();
 
@@ -159,9 +159,9 @@ public final class AdminPaymentAlerts {
 
                 Notification n=builder.setSmallIcon(android.R.drawable.ic_dialog_info)
 
-                  .setContentTitle("Pagamento aguardando aprovaÃ§Ã£o")
+                  .setContentTitle(item.optString("kind").equals("validated")?"Comprovante validado pela IA":"Pagamento aguardando aprovação")
 
-                  .setContentText(item.optString("name")+" Â· "+item.optString("month"))
+                  .setContentText(item.optString("name")+" · "+item.optString("month"))
 
                   .setVisibility(Notification.VISIBILITY_PRIVATE).setContentIntent(tap).setAutoCancel(true).build();
 

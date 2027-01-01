@@ -24,7 +24,6 @@
  let downloadBox=null;
  function downloadState(e){
   if(!['progress','ready','downloadError'].includes(e.type))return;
-  if(!downloadBox&&e.type==='downloadError')return;
   if(!downloadBox){
    downloadBox=document.createElement('div');downloadBox.className='update-notice-overlay';
    downloadBox.innerHTML='<section class="update-notice-card" role="dialog" aria-modal="true" aria-labelledby="downloadTitle"><h2 id="downloadTitle">Atualização do aplicativo</h2><p class="download-message" role="status"></p><div class="update-progress-wrap"><progress class="update-progress" max="100" value="0" aria-label="Progresso do download"></progress><span class="update-progress-label">0%</span></div><div class="rec-actions"><button class="rec-btn" id="downloadInstall" hidden>Instalar atualização</button><button class="account-link" id="downloadClose" hidden>Fechar</button></div></section>';
@@ -35,6 +34,7 @@
   const bar=downloadBox.querySelector('progress'),label=downloadBox.querySelector('.update-progress-label');
   if(typeof e.percent==='number'&&e.percent>=0){bar.value=Math.min(100,e.percent);label.textContent=bar.value+'%'}
   else if(e.type==='progress'){bar.removeAttribute('value');label.textContent='…'}
+  if(e.type==='downloadError'){bar.value=0;label.textContent='Falha no download'}
   downloadBox.querySelector('.download-message').textContent=e.message||'';
   downloadBox.querySelector('#downloadInstall').hidden=e.type!=='ready';
   downloadBox.querySelector('#downloadClose').hidden=e.type==='progress';

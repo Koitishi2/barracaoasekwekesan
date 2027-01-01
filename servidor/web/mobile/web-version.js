@@ -1,1 +1,1 @@
-window.ASE_WEB_VERSION={"versionCode": 95, "versionName": "0.0.95"};
+window.ASE_WEB_VERSION={"versionCode": 96, "versionName": "0.0.96"};

@@ -1,5 +1,10 @@
 # Histórico de versões
 
+## 0.0.95
+
+- Restaura download e instalação de atualização dentro do aplicativo.
+- Verifica SHA-256, pacote, versão e assinatura antes de abrir o instalador Android.
+
 ## 0.0.94
 
 - Mensalidade na barra inferior e Gravar em Mais.

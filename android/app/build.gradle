@@ -6,8 +6,8 @@ android {
         applicationId 'br.com.mestreoga.coequecan'
         minSdk 26
         targetSdk 34
-        versionCode 92
-        versionName '0.0.92'
+        versionCode 93
+        versionName '0.0.93'
     }
     buildFeatures { buildConfig true }
     signingConfigs {

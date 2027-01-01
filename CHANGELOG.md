@@ -1,5 +1,11 @@
 # Histórico de versões
 
+## 0.0.93
+
+- Remove a permissão de instalação de pacotes e abre a página oficial de releases no navegador.
+- Substitui o monitor contínuo de pagamentos por verificações periódicas em segundo plano e na abertura do app.
+- Reduz as permissões Android solicitadas.
+
 ## 0.0.92
 
 - Atualiza o APK e a interface web em conjunto.

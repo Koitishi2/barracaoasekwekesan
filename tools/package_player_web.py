@@ -2,7 +2,7 @@ from pathlib import Path
 import hashlib, shutil
 
 root = Path(__file__).resolve().parents[1]
-package = root / "dist" / "ase-player-web-41"
+package = root / "dist" / "ase-player-web-42"
 if package.exists():
     raise SystemExit("Pacote já existe. Confira o conteúdo antes de recriar.")
 package.mkdir(parents=True)
@@ -32,8 +32,12 @@ rollback(){
  exit "$rc"
 }
 trap rollback EXIT
-curl --retry 8 --retry-delay 2 --retry-all-errors -fsS "https://cantos.umaamigaarquiteta.cloud/mobile/app.js?verify=illustrated41" -o "$BACK/public-app.js"
+curl --retry 8 --retry-delay 2 --retry-all-errors -fsS "https://cantos.umaamigaarquiteta.cloud/mobile/app.js?verify=illustrated42" -o "$BACK/public-app.js"
 cmp mobile/app.js "$BACK/public-app.js"
+for asset in illustrated.css art-player-exu.webp art-player-caboclo.webp art-player-pombagira.webp; do
+ curl --retry 8 --retry-delay 2 --retry-all-errors -fsS "https://cantos.umaamigaarquiteta.cloud/mobile/$asset?verify=illustrated42" -o "$BACK/$asset"
+ cmp "mobile/$asset" "$BACK/$asset"
+done
 mv "$APP/mobile.previous" "$BACK/previous-mobile"
 trap - EXIT
 echo "OK player web publicado. Backup: $BACK"

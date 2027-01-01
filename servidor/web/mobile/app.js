@@ -111,8 +111,9 @@ function updateCantoKaraoke(rows,time,stageOnly=false){
  if(!stage)return;
  const active=rows.findIndex(r=>Number(r.start)<=time&&time<Number(r.end)),row=rows[active];
  if(!row){
-  if(stage.dataset.row!=='gap'){stage.innerHTML='<span class="canto-stage-hint">♪</span>';stage.dataset.row='gap';if(context)context.textContent=''}
-  if(label)label.textContent='Interlúdio';
+  const gap=rows.length===0?'Letra ainda não cadastrada':time<Number(rows[0].start)?'Introdução':'Interlúdio';
+  if(stage.dataset.row!==gap){stage.innerHTML='<span class="canto-stage-hint" aria-hidden="true">♪</span><span class="canto-gap-text">'+gap+'</span>';stage.dataset.row=gap;if(context)context.textContent=''}
+  if(label)label.textContent=gap;
  }else{
   const signature=String(active)+'|'+JSON.stringify(cantoWords(row).map(w=>w.word||w.text||''));
   if(stage.dataset.row!==signature){
@@ -146,6 +147,8 @@ function openCantoPlayer(item,isLocal,queue,id,options={}){const previousFocus=d
  if(knownScene&&!/preto.?velho/i.test(item.category||''))scene.querySelector('.eyebrow').textContent='Preto Velho · '+(item.singer||'Não informado');
  const sceneType=category.includes('pombagira')?'pombagira':category.includes('pretovelho')||category.includes('pretosvelhos')?'elder':category.includes('caboclo')?'caboclo':category.includes('exu')?'exu':'general';
  scene.dataset.scene=sceneType;
+ const art=document.createElement('div');art.className='player-scene-art';art.setAttribute('aria-hidden','true');
+ scene.prepend(art);
  const categoryBadge=scene.querySelector('.eyebrow');
  if(categoryBadge){categoryBadge.textContent=category.includes('pretovelho')?'Preto Velho':(item.category||'Canto').split(' · ')[0]}
  let announcedNext=null;const player=$('cantoAudio'),play=$('cantoPlay'),seek=$('cantoSeek'),lyrics=$('cantoLyricsText');player.dataset.songId=item.id;

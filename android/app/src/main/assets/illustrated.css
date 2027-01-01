@@ -505,3 +505,79 @@ body[data-page=home] header.brand .account-indicator button{min-height:0;padding
 #songPlayer.player-open .canto-stage-lyric .karaoke-word.is-current{color:#ffce38;font-family:Georgia,serif;font-style:italic;font-weight:700;text-shadow:0 0 5px #ffce46,0 0 13px #ff9a14,0 0 24px #d86900;animation:none;transform:none}
 #songPlayer.player-open .canto-stage-lyric .karaoke-word.is-spoken{color:#ffe2ad}
 #songPlayer.player-open .canto-stage-label{display:block;position:absolute;right:0;bottom:0;top:auto;font-size:9px;opacity:.75;color:#f8d193}
+
+/* Shared player: Android, iPhone and desktop use the same controls and lyric clock. */
+#songPlayer.player-open .player-scene-art{display:none}
+#songPlayer.player-open .canto-stage-hint{display:block;font-size:clamp(25px,5vw,48px);color:#ffd077;filter:drop-shadow(0 0 10px #ff9c35)}
+#songPlayer.player-open .canto-gap-text{display:block;font:500 15px/1.4 system-ui;color:#e7c5d8;margin-top:8px}
+#songPlayer.player-open .canto-stage-lyric:has(.canto-gap-text){text-align:center}
+#songPlayer.player-open{padding-bottom:calc(68px + env(safe-area-inset-bottom,0px))}
+#songPlayer.player-open .illustrated-player{height:calc(100vh - 68px);height:calc(100dvh - 68px - env(safe-area-inset-bottom,0px))}
+@media(min-width:761px) and (min-height:560px){
+ #songPlayer.player-open{background:radial-gradient(ellipse at 25% 40%,#542043,#210b22 75%)}
+ #songPlayer.player-open .illustrated-player,
+ #songPlayer.player-open .illustrated-player[data-scene]{
+  max-width:1280px;height:calc(100dvh - 68px - env(safe-area-inset-bottom,0px));
+  display:grid;grid-template-columns:minmax(240px,38%) minmax(0,1fr);
+  grid-template-rows:auto minmax(0,1fr) auto auto auto auto;
+  align-content:stretch;justify-content:stretch;overflow:hidden;
+  background:linear-gradient(145deg,#421536,#260c28)!important;
+ }
+ #songPlayer.player-open .illustrated-player[data-scene]:before{display:none!important}
+ #songPlayer.player-open .player-scene-art{
+  display:block;grid-column:1;grid-row:1 / 7;position:relative;margin:20px 0 20px 20px;
+  border:1px solid #9e5079;border-radius:24px;overflow:hidden;
+  background:radial-gradient(ellipse at center,#783453,#30102d 75%);
+ }
+ #songPlayer.player-open .player-scene-art:before{
+  content:"";position:absolute;inset:0;background-position:center;background-repeat:no-repeat;background-size:contain;
+  animation:scene-glow 5s ease-in-out infinite;
+ }
+ #songPlayer.player-open [data-scene=elder] .player-scene-art:before{background-image:url("art-player-elder.webp");background-size:cover}
+ #songPlayer.player-open [data-scene=exu] .player-scene-art:before{background-image:url("art-exu.webp")}
+ #songPlayer.player-open [data-scene=caboclo] .player-scene-art:before{background-image:url("art-caboclo.webp")}
+ #songPlayer.player-open [data-scene=pombagira] .player-scene-art:before{content:"🌹";display:grid;place-items:center;font-size:clamp(70px,12vw,160px)}
+ #songPlayer.player-open [data-scene=general] .player-scene-art:before{background-image:url("art-drum.webp")}
+ #songPlayer.player-open .player-head{grid-column:2;grid-row:1;padding:18px 12% 4px}
+ #songPlayer.player-open .canto-immersive-stage{grid-column:2;grid-row:2;min-height:0;margin:0 5%}
+ #songPlayer.player-open .wave{grid-column:2;grid-row:3}
+ #songPlayer.player-open .canto-timeline{grid-column:2;grid-row:4}
+ #songPlayer.player-open .canto-controls{grid-column:2;grid-row:5}
+ #songPlayer.player-open .player-save-tools{grid-column:2;grid-row:6}
+ #songPlayer.player-open .player-head h2{font-size:clamp(26px,3vw,40px)}
+ #songPlayer.player-open .canto-stage-lyric{font-size:clamp(22px,2.5vw,36px)}
+ #songPlayer.player-open .canto-stage-context{font-size:clamp(17px,1.9vw,25px)}
+ #songPlayer.player-open .illustrated-player.show-player-options,
+ #songPlayer.player-open .illustrated-player:has(.canto-lyrics:not([hidden])),
+ #songPlayer.player-open .illustrated-player:has(.practice-panel[open]),
+ #songPlayer.player-open .illustrated-player:has(.suggestion-box[open]){height:auto;min-height:calc(100dvh - 68px);overflow:visible}
+ #songPlayer.player-open .show-player-options .canto-actions,
+ #songPlayer.player-open .canto-lyrics:not([hidden]),
+ #songPlayer.player-open .practice-panel[open],
+ #songPlayer.player-open .suggestion-box[open]{grid-column:2}
+}
+@media(prefers-reduced-motion:reduce){#songPlayer.player-open .player-scene-art:before{animation:none}}
+
+/* Distinct illustrated scenes, shared by the app and both web layouts. */
+#songPlayer.player-open .illustrated-player[data-scene=exu],
+#songPlayer.player-open .illustrated-player[data-scene=caboclo],
+#songPlayer.player-open .illustrated-player[data-scene=pombagira]{
+ background-color:#300d2b!important;
+ background-position:center top!important;
+ background-size:100% 100%,100% auto!important;
+ background-repeat:no-repeat!important;
+}
+#songPlayer.player-open .illustrated-player[data-scene=exu]{background-image:linear-gradient(to bottom,transparent 25%,#300d2be8 52%,#300d2b 70%),url("art-player-exu.webp")!important}
+#songPlayer.player-open .illustrated-player[data-scene=caboclo]{background-image:linear-gradient(to bottom,transparent 25%,#300d2be8 52%,#300d2b 70%),url("art-player-caboclo.webp")!important}
+#songPlayer.player-open .illustrated-player[data-scene=pombagira]{background-image:linear-gradient(to bottom,transparent 25%,#300d2be8 52%,#300d2b 70%),url("art-player-pombagira.webp")!important}
+#songPlayer.player-open .illustrated-player[data-scene]:before{display:none!important}
+@media(min-width:761px) and (min-height:560px){
+ #songPlayer.player-open .illustrated-player[data-scene]{background:linear-gradient(145deg,#421536,#260c28)!important}
+ #songPlayer.player-open [data-scene=exu] .player-scene-art:before{background-image:url("art-player-exu.webp");background-size:cover}
+ #songPlayer.player-open [data-scene=caboclo] .player-scene-art:before{background-image:url("art-player-caboclo.webp");background-size:cover}
+ #songPlayer.player-open [data-scene=pombagira] .player-scene-art:before{content:"";background-image:url("art-player-pombagira.webp");background-size:cover}
+}
+
+@media(min-width:761px) and (min-height:560px){
+ #songPlayer.player-open [data-scene=elder] .player-scene-art:before{background-size:contain;background-position:center top}
+}

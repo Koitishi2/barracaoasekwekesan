@@ -581,3 +581,33 @@ body[data-page=home] header.brand .account-indicator button{min-height:0;padding
 @media(min-width:761px) and (min-height:560px){
  #songPlayer.player-open [data-scene=elder] .player-scene-art:before{background-size:contain;background-position:center top}
 }
+
+/* Keep the illustration in the header on phones. Lyrics have their own surface. */
+#songPlayer.player-open .illustrated-player[data-scene]{
+ background:linear-gradient(160deg,#3a1033,#260b28)!important;
+}
+@media(max-width:760px), (max-height:559px){
+ #songPlayer.player-open .player-scene-art{
+  display:block;position:absolute;inset:0 0 auto;height:clamp(120px,24dvh,210px);
+  pointer-events:none;overflow:hidden;z-index:0;
+  mask-image:linear-gradient(to bottom,#000 58%,transparent 100%);
+ }
+ #songPlayer.player-open .player-scene-art:before{
+  content:"";position:absolute;inset:0;background-repeat:no-repeat;
+  background-size:100% auto;background-position:center top;
+ }
+ #songPlayer.player-open [data-scene=elder] .player-scene-art:before{background-image:url("art-player-elder.webp")}
+ #songPlayer.player-open [data-scene=exu] .player-scene-art:before{background-image:url("art-player-exu.webp")}
+ #songPlayer.player-open [data-scene=caboclo] .player-scene-art:before{background-image:url("art-player-caboclo.webp")}
+ #songPlayer.player-open [data-scene=pombagira] .player-scene-art:before{background-image:url("art-player-pombagira.webp")}
+ #songPlayer.player-open [data-scene=general] .player-scene-art:before{background-image:url("art-drum.webp")}
+ #songPlayer.player-open .player-head{
+  position:relative;z-index:1;background:linear-gradient(to bottom,#260b2866,transparent);
+  text-shadow:0 2px 5px #230a20;
+ }
+ #songPlayer.player-open .canto-immersive-stage{
+  position:relative;z-index:1;background:#300d2b;
+  border-radius:16px!important;margin:0 4%;padding:8px 3%;
+ }
+}
+#songPlayer.player-open .canto-stage-context:empty{display:none}

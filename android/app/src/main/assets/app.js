@@ -118,13 +118,7 @@ function updateCantoKaraoke(rows,time,stageOnly=false){
   const signature=String(active)+'|'+JSON.stringify(cantoWords(row).map(w=>w.word||w.text||''));
   if(stage.dataset.row!==signature){
    stage.innerHTML=cantoWordsMarkup(row);stage.dataset.row=signature;
-   if(context){
-    const rowText=r=>String(r.text||cantoWords(r).map(w=>w.word||w.text||'').join(' ')).trim();
-    const comparable=t=>t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
-    const current=comparable(rowText(row));
-    const next=rows.slice(active+1).map(rowText).find(t=>comparable(t)&&comparable(t)!==current);
-    context.innerHTML=next?'<p>'+esc(next)+'</p>':'';
-   }
+   if(context)context.textContent='';
   }
   if(label)label.textContent=cantoHasWordTiming(row)?'Sincronia por palavra':'Sincronia estimada';
   const words=cantoDisplayWords(row);

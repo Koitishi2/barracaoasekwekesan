@@ -22,6 +22,7 @@ public class MainActivity extends Activity {
     private CloudSync cloud;
     private ContributionsBridge contributions;
     private MonthlyNotifications monthlyNotifications;
+    private AdminPaymentAlerts adminPaymentAlerts;
     private UpdateManager updater;
     private SecureBackup backup;
     private java.io.File pendingBackupFile;
@@ -47,6 +48,7 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(recordings, "Recordings");
         cloud=new CloudSync(this,recordings);web.addJavascriptInterface(cloud,"CloudSync");
         contributions=new ContributionsBridge(this,cloud);web.addJavascriptInterface(contributions,"ContributionsBridge");
+        adminPaymentAlerts=new AdminPaymentAlerts(this);web.addJavascriptInterface(adminPaymentAlerts,"AdminPaymentAlerts");
         monthlyNotifications=new MonthlyNotifications(this);web.addJavascriptInterface(monthlyNotifications,"MonthlyNotifications");
         backup=new SecureBackup(this,recordings);web.addJavascriptInterface(backup,"Backup");
         updater=new UpdateManager(this);web.addJavascriptInterface(updater,"Updater");
@@ -146,6 +148,7 @@ public class MainActivity extends Activity {
                 request.grant(new String[]{android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE});
             else request.deny();
         }
+        if(code==91&&adminPaymentAlerts!=null)adminPaymentAlerts.permissionResult(results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED);
         if(code==89&&monthlyNotifications!=null)monthlyNotifications.permissionResult(results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED);
         if(code==83&&recordings!=null)recordings.permissionResult(results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED);
         if(code==84&&recordings!=null)recordings.levelPermissionResult(results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED);
@@ -214,6 +217,7 @@ public class MainActivity extends Activity {
     }
     @Override protected void onResume() {
         super.onResume();
+        AdminPaymentAlerts.start(this);
         if (web != null) web.evaluateJavascript("window.resumeFromBackground && window.resumeFromBackground()", null);
     }
     @Override protected void onDestroy() {

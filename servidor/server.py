@@ -22,6 +22,8 @@ WEB = Path(__file__).parent / "web"
 UPLOADS = threading.BoundedSemaphore(3)
 TRANSCRIPTIONS = threading.BoundedSemaphore(2)
 TRANSCRIBE_LOCK = threading.Lock()
+ALIGNMENT_JOBS = {}
+ALIGNMENT_LOCK = threading.Lock()
 TRANSCRIBE_REQUESTS = {}
 SERVICE_CHECKS = {}
 SERVICE_CHECK_LOCK = threading.Lock()
@@ -329,6 +331,38 @@ def transcribe_audio(root,audio,duration,validator=None):
     if any(code in (401,403) for _,code in errors):raise RuntimeError("Uma chave de transcrição foi recusada. Confira a configuração no painel.")
     raise RuntimeError("Transcrição indisponível ou sem resultado válido. O áudio foi preservado; tente novamente.")
 
+def transcribe_segmented(root, audio, duration):
+    """Re-estimate long recordings from short overlapping audio windows."""
+    import io, wave
+    annotations=[]
+    with wave.open(io.BytesIO(audio), 'rb') as source:
+        rate=source.getframerate();total=source.getnframes()
+        params=source.getparams()
+        if not rate or params.comptype!='NONE':raise ValueError('Formato de áudio inválido.')
+        step=40;overlap=1.5
+        for base in range(0, int(total/rate)+1, step):
+            stop=min(total/rate,base+step)
+            if stop<=base:break
+            start=max(0,base-overlap);end=min(total/rate,stop+overlap)
+            source.setpos(int(start*rate))
+            frames=source.readframes(int(end*rate)-int(start*rate))
+            buf=io.BytesIO()
+            with wave.open(buf,'wb') as out:
+                out.setparams(params);out.writeframes(frames)
+            def valid(rows):
+                if not any(r.get('words') for r in rows):
+                    raise ValueError('Trecho sem tempos de palavras.')
+            rows,_,_=transcribe_audio(root,buf.getvalue(),end-start,validator=valid)
+            for row in rows:
+                for word in row.get('words',[]):
+                    a=float(word['start'])+start;b=float(word['end'])+start
+                    midpoint=(a+b)/2
+                    if base<=midpoint<stop and b>a:
+                        annotations.append({'word':word['word'],'start':a,'end':min(b,duration)})
+    annotations.sort(key=lambda w:w['start'])
+    return [{'words':annotations}]
+
+
 def transcription_verses(transcript,duration,timed_words=None):
     lines=[line.strip(" \t-•") for line in str(transcript).replace("\r","\n").split("\n") if line.strip(" \t-•")]
     if not lines: raise RuntimeError("Gemini retornou uma transcrição vazia.")
@@ -572,6 +606,11 @@ class Handler(BaseHTTPRequestHandler):
             if not user:
                 return self.reply(401, {"error":"Token inválido ou ausente."})
             return self.reply(200, dict(user))
+        job=re.fullmatch(r'/api/admin/alignment-jobs/([a-f0-9]{32})',path)
+        if job:
+            if not self.require(admin=True):return
+            with ALIGNMENT_LOCK:result=ALIGNMENT_JOBS.get(job[1])
+            return self.reply(200,result) if result else self.reply(404,{'error':'Trabalho não encontrado.'})
         if path == "/api/admin/transcription-keys":
             if not self.require(admin=True): return
             return self.reply(200,transcription_status(self.server.root))
@@ -750,6 +789,34 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200,transcription_status(self.server.root))
             song_sync=re.fullmatch(r'/api/songs/([a-f0-9]{32})/sync-lyrics',path)
             if song_sync:
+                if self.headers.get('X-Alignment-Mode')=='segmented':
+                    with connect(self.server.root) as db:
+                        row=db.execute('SELECT metadata,revision,sha256 FROM songs WHERE id=? AND active=1',(song_sync[1],)).fetchone()
+                    if not row:return self.reply(404,{'error':'Canto não encontrado.'})
+                    if self.headers.get('If-Match')!=str(row['revision']):return self.reply(409,{'error':'Canto alterado. Atualize a revisão.'})
+                    audio_path=self.server.root/'audio'/(row['sha256']+'.wav')
+                    if not audio_path.is_file():return self.reply(404,{'error':'Áudio original não encontrado.'})
+                    if not TRANSCRIPTIONS.acquire(blocking=False):return self.reply(503,{'error':'Transcrição ocupada.'})
+                    meta=json.loads(row['metadata']);lines=[r['text'] for r in meta.get('rows',[]) if r.get('text','').strip()]
+                    duration=float(meta.get('duration',0));job_id=uuid.uuid4().hex
+                    with ALIGNMENT_LOCK:
+                        if len(ALIGNMENT_JOBS)>=8:
+                            for key in list(ALIGNMENT_JOBS):
+                                if ALIGNMENT_JOBS[key]['status']!='running':del ALIGNMENT_JOBS[key];break
+                        ALIGNMENT_JOBS[job_id]={'status':'running'}
+                    def work():
+                        try:
+                            generated=transcribe_segmented(self.server.root,audio_path.read_bytes(),duration)
+                            aligned=transcription_quality.align_existing_lyrics(lines,duration,generated)
+                            if transcription_quality.same_alignment(meta.get('rows',[]),aligned):
+                                raise ValueError('Tempos repetidos. É necessária revisão manual ouvindo o áudio.')
+                            result={'status':'done','rows':aligned,'revision':row['revision'],'timing':transcription_quality.timing_mode(aligned)}
+                        except (ValueError,RuntimeError,OSError) as e:result={'status':'error','error':str(e)}
+                        except Exception:result={'status':'error','error':'Falha ao alinhar os segmentos.'}
+                        finally:TRANSCRIPTIONS.release()
+                        with ALIGNMENT_LOCK:ALIGNMENT_JOBS[job_id]=result
+                    threading.Thread(target=work,daemon=True).start()
+                    return self.reply(202,{'job':job_id})
                 if not TRANSCRIPTIONS.acquire(blocking=False):return self.reply(503,{'error':'Transcrição ocupada. Tente novamente.'})
                 try:
                     with connect(self.server.root) as db:
@@ -766,7 +833,10 @@ class Handler(BaseHTTPRequestHandler):
                         if transcription_quality.same_alignment(meta.get('rows',[]),aligned):
                             raise ValueError('A IA repetiu os tempos publicados. Use Revisar texto e tempos → Marcar versos ouvindo para corrigir manualmente.')
                         return aligned
-                    generated,_,engine=transcribe_audio(self.server.root,audio_path.read_bytes(),duration,validator=validate)
+                    if self.headers.get('X-Alignment-Mode')=='segmented':
+                        generated=transcribe_segmented(self.server.root,audio_path.read_bytes(),duration);engine='segmentos'
+                    else:
+                        generated,_,engine=transcribe_audio(self.server.root,audio_path.read_bytes(),duration,validator=validate)
                     try:aligned=validate(generated)
                     except ValueError as e:return self.reply(422,{'error':str(e)})
                     return self.reply(200,{'rows':aligned,'engine':engine,'timing':transcription_quality.timing_mode(aligned)})

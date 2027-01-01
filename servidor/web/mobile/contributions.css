@@ -58,3 +58,18 @@
 
 .contrib-bank-picker:not([hidden]){display:grid;gap:10px;padding:12px;border:1px solid #76556c;border-radius:12px;background:#38273e}
 .contrib-bank-picker[hidden]{display:none}
+
+/* Payment review on small screens. */
+.contrib-alert-banner{display:grid;gap:8px;padding:14px;border:1px solid #bb785d;border-radius:14px;background:#42223a;margin:10px 0}
+.contrib-alert-banner strong{color:#ffcf91}
+.contrib-alert-banner p{margin:0}
+.contrib-payment-card{display:grid;gap:10px;min-width:0}
+.contrib-payment-card .contrib-field,.contrib-payment-card input{min-width:0;width:100%;box-sizing:border-box}
+.contrib-payment-card .contrib-btn{min-height:46px}
+@media(max-width:600px){
+ .contrib-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ .contrib-tab{white-space:normal;min-height:42px}
+ .contrib-card{padding:12px}
+ .contrib-payment-card{padding:12px;border:1px solid #80586e;border-radius:14px}
+ .contrib-payment-card input[type=date]{min-height:44px;font-size:16px}
+}

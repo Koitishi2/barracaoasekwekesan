@@ -11,7 +11,7 @@
  const roles=[['filho','Filho'],['admin','Administrador']];
  window.renderContributions=async function(root,api){
   let selectedPerson=null,historyYear=String(new Date().getFullYear()),historyData=null,selectedMonth=new Date().getMonth(),personQuery='',personRequest=0;
-  let month=monthNow(),state=null,amount=100,adminData=null,serial=0,adminTab='pessoas';
+  let month=monthNow(),state=null,amount=100,adminData=null,serial=0,adminTab='pessoas',paymentAlerts=[];
   root.replaceChildren();
   const wrap=el('div','','contrib-wrap');root.append(wrap);
   const message=el('p','','contrib-message');message.setAttribute('role','status');
@@ -97,11 +97,46 @@
    panel.append(button('Ativar notificações neste dispositivo',run(async()=>{await window.enableMonthlyAlerts?.();message.textContent='Preferência de notificações atualizada.'}),'contrib-secondary'));
    return panel;
   }
+  let alertPoll=0;
+  async function refreshPaymentAlerts(){
+   if(!wrap.isConnected){clearInterval(alertPoll);return}
+   if(state?.role!=='admin')return;
+   try{
+    const result=await call('admin/notifications');
+    paymentAlerts=Array.isArray(result.notifications)?result.notifications:[];
+    const banner=wrap.querySelector('.contrib-alert-banner');
+    if(banner)paintPaymentAlerts(banner);
+   }catch(_){}
+  }
+  function paintPaymentAlerts(banner){
+   banner.replaceChildren();
+   const title=el('strong',paymentAlerts.length+' confirmação(ões) aguardando aprovação');
+   banner.append(title);
+   if(paymentAlerts.length){
+    const latest=paymentAlerts[0];
+    banner.append(el('p',latest.name+' · '+monthLabel(latest.month),'contrib-muted'));
+    banner.append(button('Ver pagamentos pendentes',run(async()=>{
+     month=latest.month;adminTab='pagamentos';await load();
+    }),'contrib-btn'));
+   }
+   if(window.AdminPaymentAlerts){
+    banner.append(el('small','O monitoramento mantém uma notificação permanente enquanto estiver ativo.','contrib-muted'));
+    banner.append(button('Ativar avisos em tempo real no Android',()=>window.AdminPaymentAlerts.enable(),'contrib-secondary'));
+    banner.append(button('Desativar monitoramento',()=>window.AdminPaymentAlerts.disable(),'contrib-secondary'));
+   }
+  }
+  alertPoll=setInterval(refreshPaymentAlerts,15000);
   function draw(){
    wrap.replaceChildren();
    const hero=el('section','','contrib-hero');
    hero.append(el('span','BARRACÃO · ÁREA RESERVADA','contrib-kicker'),el('h1','Contribuição mensal'),el('p','Acompanhe sua cartela de ajuda ao barracão.'));
-   if(state.role==='admin')wrap.append(hero);
+   if(state.role==='admin'){
+    wrap.append(hero);
+    const banner=el('section','','contrib-alert-banner');banner.setAttribute('aria-live','polite');
+    paintPaymentAlerts(banner);wrap.append(banner);
+    if(!alertPoll)alertPoll=setInterval(refreshPaymentAlerts,15000);
+    refreshPaymentAlerts();
+   }
    if(state.role!=='admin')wrap.append(monthlyPanel(state),reminderPanel(state));
    const [mwrap,minput]=field('Mês de referência','month',month,{required:true});
    minput.onchange=run(async()=>{if(minput.value){message.textContent='';month=minput.value;await load()}});
@@ -232,8 +267,8 @@
      prev.disabled=page===0;next.disabled=page===pages-1;bar.append(prev,el('span','Página '+(page+1)+' de '+pages),next);panel.append(bar)
     }refresh()
    };
-   pagination(panels.pagamentos,members,u=>{
-    const row=el('article','','contrib-person');const shown=displayStatus(u.status,u.deadline||adminData.deadline);row.append(el('b',u.name),el('span',statusText[shown],'contrib-badge '+shown));
+   pagination(panels.pagamentos,[...members].sort((a,b)=>Number(b.status==='review')-Number(a.status==='review')||a.name.localeCompare(b.name,'pt-BR')),u=>{
+    const row=el('article','','contrib-person contrib-payment-card');const shown=displayStatus(u.status,u.deadline||adminData.deadline);row.append(el('b',u.name),el('span',statusText[shown],'contrib-badge '+shown));
     const [aw,ai]=field('Valor (R$)','number',u.amount||100,{min:Number(u.amount)===50?50:100,max:999999,step:1});row.append(aw);
     const intent=adminData.intents?.find(x=>x.user_id===u.id);
     if(intent && u.status!=='paid')row.append(el('p','Pix iniciado no app · pagamento ainda não confirmado','contrib-muted'));
@@ -243,8 +278,9 @@
      const review=el('div','','contrib-receipt-review');
      row.append(receiptButton(u.id,month,ai,di,review),review);
     }
-    row.append(button(u.status==='paid'?'Desfazer confirmação':'Confirmar recebimento',run(async()=>{
+    row.append(button(u.status==='paid'?'Desfazer confirmação':'Aprovar pagamento',run(async()=>{
      const status=u.status==='paid'?'pending':'paid';
+     if(status==='paid'&&!di.value){di.focus();throw Error('Informe a data do pagamento conferido.')}
      if(!confirm(status==='paid'?'Você conferiu o crédito no extrato de '+u.name+'?':'Desfazer sua confirmação e voltar para pendente?'))return;
      await call('admin/payment',{id:u.id,month,status,amount:Number(ai.value),paidDate:di.value||null});message.textContent='Registro atualizado.';await load()
     })));return row

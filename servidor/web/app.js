@@ -275,8 +275,18 @@ async function loadReviewQueue(){
    const sync=text('button','Sincronizar letra com áudio');sync.type='button';sync.onclick=async()=>{
     if(card.querySelector('.song-edit')){error(Error('Salve ou cancele a edição antes de sincronizar.'));return}
     sync.disabled=true;sync.textContent='Sincronizando…';syncStatus.textContent='Analisando correspondência dos versos…';try{
-     const response=await api('/api/songs/'+r.id+'/sync-lyrics',{method:'POST',headers:{'If-Match':String(r.revision)}});
-     const preview=await response.json();await editSong(r,card,preview);syncStatus.textContent='Prévia pronta. Confira no player antes de salvar.';
+     const response=await api('/api/songs/'+r.id+'/sync-lyrics',{method:'POST',headers:{'If-Match':String(r.revision),'X-Alignment-Mode':'segmented'}});
+     let preview=await response.json();
+     if(preview.job){
+      syncStatus.textContent='Analisando os trechos do áudio. Aguarde…';
+      const job=preview.job;
+      do{
+       await new Promise(resolve=>setTimeout(resolve,5000));
+       preview=await (await api('/api/admin/alignment-jobs/'+job)).json();
+      }while(preview.status==='running');
+      if(preview.status!=='done')throw Error(preview.error||'Falha na sincronização.');
+     }
+     await editSong(r,card,preview);syncStatus.textContent='Prévia pronta. Confira no player antes de salvar.';
     }catch(e){syncStatus.textContent=e.message}finally{sync.disabled=false;sync.textContent='Sincronizar letra com áudio'}
    };
    const approve=text('button','Confirmar revisão');approve.type='button';approve.onclick=async()=>{if(card.querySelector('.song-edit')){error(Error('Salve ou cancele a edição antes de confirmar.'));return}if(!confirm('Confirmar que o texto e os tempos foram conferidos com o áudio?'))return;try{await api('/api/admin/reviews/'+r.id,{method:'PATCH',headers:{'If-Match':String(r.revision)}});await loadReviewQueue()}catch(e){error(e);await loadReviewQueue()}};

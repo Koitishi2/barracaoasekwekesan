@@ -29,7 +29,7 @@ public final class CloudSync {
     CloudSync(MainActivity a,LocalRecordings r){activity=a;recordings=r;prefs=a.getSharedPreferences("cloud_sync",Context.MODE_PRIVATE);}
     @JavascriptInterface public boolean configured(){return !prefs.getString("token","").isEmpty();}
     @JavascriptInterface public String accountName(){return prefs.getString("account_name","");}
-    @JavascriptInterface public void logout(){MonthlyNotifications.cancelAll(activity);prefs.edit().remove("token").remove("account_name").remove("verified_at").apply();event("loggedOut","Sessão encerrada neste aparelho.");}
+    @JavascriptInterface public void logout(){AdminPaymentAlerts.disable(activity);MonthlyNotifications.cancelAll(activity);prefs.edit().remove("token").remove("account_name").remove("verified_at").apply();event("loggedOut","Sessão encerrada neste aparelho.");}
     @JavascriptInterface public void authenticate(final String login,final String password,final String name,final boolean register){
         if(closed)return;
         authJobs.execute(()->{

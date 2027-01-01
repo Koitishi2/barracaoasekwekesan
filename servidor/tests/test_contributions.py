@@ -21,6 +21,17 @@ class ContributionsTest(unittest.TestCase):
   try:r=urllib.request.urlopen(req,timeout=10)
   except urllib.error.HTTPError as e:r=e
   with r:return r.status,json.loads(r.read())
+ def test_admin_payment_notifications(self):
+  _,member=self.call('/api/register',data={'name':'Aviso Teste','login':'aviso.teste','password':'senha-teste-12345'})
+  self.assertEqual(self.call('/api/contributions/admin/notifications',member['token'])[0],403)
+  self.assertEqual(self.call('/api/contributions/report',member['token'],{'month':'2027-01','amount':150})[0],200)
+  code,body=self.call('/api/contributions/admin/notifications',self.admin)
+  self.assertEqual(code,200)
+  notice=next(n for n in body['notifications'] if n['userId']==member['id'])
+  self.assertEqual(notice['amount'],150)
+  self.assertEqual(self.call('/api/contributions/admin/payment',self.admin,{'id':member['id'],'month':'2027-01','status':'paid','amount':150,'paidDate':'2027-01-01'})[0],200)
+  self.assertNotIn(notice['id'],[n['id'] for n in self.call('/api/contributions/admin/notifications',self.admin)[1]['notifications']])
+
  def test_lifecycle(self):
   self.assertEqual(self.call('/api/contributions/me')[0],401)
   status,member=self.call('/api/register',data={'name':'Pessoa Teste','login':'filho.teste','password':'senha-teste-12345'})

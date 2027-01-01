@@ -324,6 +324,15 @@ def handle(h,method,path,connect,digest):
                   (user['id'],month,'review',amount,int(time.time())))
                 audit(db,user['id'],'reported',user['id']+':'+month)
                 return committed_reply(200,{'ok':True})
+            if method=='GET' and endpoint=='admin/notifications':
+                rows=db.execute('''SELECT c.user_id,c.month,c.amount,c.updated,u.name
+                  FROM contributions c JOIN users u ON u.id=c.user_id
+                  WHERE c.status='review' AND u.role!='admin' AND u.removed_at IS NULL
+                  ORDER BY c.updated DESC LIMIT 100''').fetchall()
+                return committed_reply(200,{'notifications':[
+                  {'id':r['user_id']+':'+r['month']+':'+str(r['updated']),
+                   'userId':r['user_id'],'name':r['name'],'month':r['month'],
+                   'amount':r['amount'],'created':r['updated']} for r in rows]})
             if method=='GET' and endpoint=='admin/list':
                 month=month_value(parse_qs(urlsplit(h.path).query).get('month',[current_month()])[0])
                 rows=db.execute('''SELECT u.id,u.name,u.login,u.role,u.active,c.status,c.amount,c.paid_date FROM users u

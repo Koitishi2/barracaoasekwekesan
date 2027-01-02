@@ -6,8 +6,8 @@ android {
         applicationId 'br.com.mestreoga.coequecan'
         minSdk 26
         targetSdk 34
-        versionCode 99
-        versionName '0.0.99'
+        versionCode 102
+        versionName '0.0.102'
     }
     buildFeatures { buildConfig true }
     signingConfigs {
@@ -21,7 +21,7 @@ android {
         }
     }
     buildTypes {
-        debug { if (project.hasProperty("playerQa")) applicationIdSuffix ".playerqa"; else if (project.hasProperty("officialPreview")) applicationIdSuffix ".officialpreview"; else if (project.hasProperty("designPreview")) applicationIdSuffix ".designpreview"; else if (project.hasProperty("qaInstall")) applicationIdSuffix ".qa"; if (System.getenv("ASE_KEYSTORE_PATH")) signingConfig signingConfigs.testKey }
+        debug { if (project.hasProperty("audioQa")) applicationIdSuffix ".audioqa"; else if (project.hasProperty("playerQa")) applicationIdSuffix ".playerqa"; else if (project.hasProperty("officialPreview")) applicationIdSuffix ".officialpreview"; else if (project.hasProperty("designPreview")) applicationIdSuffix ".designpreview"; else if (project.hasProperty("qaInstall")) applicationIdSuffix ".qa"; if (System.getenv("ASE_KEYSTORE_PATH")) signingConfig signingConfigs.testKey }
         release { if (System.getenv("ASE_KEYSTORE_PATH")) signingConfig signingConfigs.testKey; debuggable false; minifyEnabled false }
     }
     compileOptions {

@@ -243,6 +243,36 @@
    if(state.role==='admin'&&adminData)drawAdmin();
    wrap.append(message);
   }
+  function renderVersions(panel){
+   const refresh=async()=>{
+    panel.replaceChildren(el('p','Carregando versões…','contrib-muted'));
+    try{
+     const data=await window.contributionApi('/api/versions/usage');
+     panel.replaceChildren(el('h3','Versões em uso'),el('p','Dados informados pelo aplicativo ao acessar o servidor. Versões antigas podem aparecer como desconhecidas.','contrib-muted'));
+     panel.append(button('Atualizar lista',refresh,'contrib-secondary'));
+     const stats=el('div','','contrib-stats');
+     for(const [label,value] of [['Ativos em 7 dias',data.active7],['Ativos em 30 dias',data.active30],['Sem versão informada',data.unknown]]){
+      const s=el('div','','contrib-stat');s.append(el('strong',String(value)),el('span',label));stats.append(s);
+     }
+     panel.append(stats,el('p','Versão atual: '+data.latest.versionName));
+     for(const v of data.versions)panel.append(el('p',v.versionName+' · '+v.users+' usuário(s) · '+v.devices+' instalação(ões)'));
+     const date=t=>new Date(t*1000).toLocaleString('pt-BR');
+     for(const u of data.users){
+      const row=el('div','','contrib-stat');row.append(el('strong',u.name));
+      if(!u.devices.length)row.append(el('span','Versão desconhecida'));
+      for(const d of u.devices)row.append(el('span',d.version_name+(d.outdated?' · Desatualizada':'')+' · Último acesso: '+date(d.last_seen)));
+      if(u.devices.some(d=>d.outdated)){
+       const b=button('Avisar sobre atualização',async()=>{
+        if(!confirm('Enviar aviso de atualização para '+u.name+'?'))return;
+        b.disabled=true;
+        try{await window.contributionApi('/api/versions/notice',{userId:u.id});b.textContent='Aviso enviado'}catch(e){b.disabled=false;fail(e)}
+       },'contrib-secondary');row.append(b);
+      }
+      panel.append(row);
+     }
+    }catch(e){panel.replaceChildren(el('p',e.message,'contrib-muted'),button('Tentar novamente',refresh,'contrib-secondary'))}
+   };refresh();
+  }
   function drawAdmin(){
    const c=card('Gestão da contribuição','Confira os pagamentos em revisão e registre a data do crédito.');
    const members=adminData.users.filter(u=>u.role!=='admin'&&u.active);
@@ -260,7 +290,7 @@
     }
     draw();
    })();
-   for(const [key,label] of [['resumo','Resumo'],['pagamentos','Pagamentos'],['pessoas','Pessoas'],['usuarios','Usuários e senhas'],['sms','SMS'],['adicionar','Adicionar pessoa'],['prazos','Vencimentos'],['pix','Pix']]){
+   for(const [key,label] of [['resumo','Resumo'],['pagamentos','Pagamentos'],['pessoas','Pessoas'],['usuarios','Usuários e senhas'],['versoes','Versões em uso'],['sms','SMS'],['adicionar','Adicionar pessoa'],['prazos','Vencimentos'],['pix','Pix']]){
     const panel=el('div','','contrib-tab-panel');panel.hidden=key!==adminTab;panels[key]=panel;
     const tab=button(label,()=>drawPage(key),'contrib-tab');tab.setAttribute('aria-pressed',String(key===adminTab));nav.append(tab)
    }
@@ -270,6 +300,7 @@
     const stat=el('div','','contrib-stat');stat.append(el('strong',String(num)),el('span',title));summary.append(stat)
    }
    panels.resumo.append(summary);
+   if(adminTab==='versoes')renderVersions(panels.versoes);
    window.renderUserSecurity?.(panels.usuarios,adminData.users,state.userId);
    window.renderSmsStatus?.(panels.sms,()=>window.contributionApi('/api/recovery/status'),body=>window.contributionApi('/api/recovery/test-sms',body));
    const pagination=(panel,items,render,key)=>{

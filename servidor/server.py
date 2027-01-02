@@ -3,6 +3,8 @@
 import argparse, base64, hashlib, hmac, json, math, os, re, secrets, shutil, sqlite3
 import struct, subprocess, tempfile, threading, time, uuid, wave
 import transcription_quality
+import karaoke_bank
+import app_versions
 from concurrent.futures import ThreadPoolExecutor
 import contributions
 import recovery
@@ -86,17 +88,11 @@ def initialize(root):
         contributions.initialize(db)
         recovery.initialize(db)
         learning.initialize(db)
+        karaoke_bank.initialize(db, root)
+        app_versions.initialize(db)
         db.execute("CREATE UNIQUE INDEX IF NOT EXISTS users_login_unique ON users(login) WHERE login IS NOT NULL")
         db.execute("DELETE FROM service_settings WHERE key='openai_transcription'")
-        # Backfill full lyrics from the already stored, timed verses.
-        for row in db.execute("SELECT id, metadata FROM songs").fetchall():
-            meta = json.loads(row["metadata"])
-            text = lyrics_text(meta.get("rows", []))
-            if text and meta.get("text") != text:
-                meta["text"] = text
-                db.execute("UPDATE songs SET metadata=?, revision=revision+1, updated=? WHERE id=?",
-                           (json.dumps(meta, ensure_ascii=False), int(time.time()), row["id"]))
-
+        # Published lyrics and timing are immutable during startup and updates.
 
 
 def bootstrap(root, token, admin_login="", admin_password=""):
@@ -113,6 +109,11 @@ def bootstrap(root, token, admin_login="", admin_password=""):
                 raise ValueError("Credencial administrativa inválida.")
             salt=secrets.token_bytes(16);password_hash=hashlib.pbkdf2_hmac("sha256",admin_password.encode(),salt,210000).hex()
             db.execute("UPDATE users SET login=?,password_salt=?,password_hash=? WHERE id='admin'",(admin_login,salt.hex(),password_hash))
+
+
+def karaoke_changed(previous, current, previous_sha=None, current_sha=None):
+    """Only audio or lyric/timing changes invalidate a review."""
+    return previous_sha != current_sha or previous.get("rows", []) != current.get("rows", [])
 
 
 def validate_meta(data):
@@ -530,6 +531,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         contribution_path=urlsplit(self.path).path
+        if contribution_path.startswith("/api/versions/"): return app_versions.handle(self,"GET",contribution_path,connect)
         if contribution_path=="/api/recovery/status": return recovery.sms_status(self)
         if contribution_path.startswith("/api/learning/"):
             return learning.handle(self,"GET",contribution_path,connect)
@@ -602,6 +604,14 @@ class Handler(BaseHTTPRequestHandler):
         # Public catalog access is read-only. Uploads and account-specific
         # operations remain protected by authentication in their handlers.
         user = self.user()
+        proposal_detail=re.fullmatch(r"/api/karaoke/proposals/([a-f0-9]{32})",path)
+        if proposal_detail:
+            if not self.require(admin=True):return
+            with connect(self.server.root) as db: result=karaoke_bank.detail(db,proposal_detail[1])
+            return self.reply(200,result) if result else self.reply(404,{"error":"Proposta não encontrada."})
+        if path == "/api/karaoke/bank":
+            if not self.require(admin=True): return
+            with connect(self.server.root) as db: return self.reply(200, karaoke_bank.inventory(db, self.server.root))
         if path == "/api/me":
             if not user:
                 return self.reply(401, {"error":"Token inválido ou ausente."})
@@ -700,6 +710,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         learning_path=urlsplit(self.path).path
+        if learning_path.startswith("/api/versions/"): return app_versions.handle(self,"POST",learning_path,connect)
         if learning_path.startswith("/api/learning/"):
             return learning.handle(self,"POST",learning_path,connect)
         recovery_path=urlsplit(self.path).path
@@ -709,6 +720,23 @@ class Handler(BaseHTTPRequestHandler):
         if contribution_path.startswith("/api/contributions/"):
             return contributions.handle(self,"POST",contribution_path,connect,digest,lambda: transcription_keys(self.server.root))
         path = urlsplit(self.path).path
+        if path == "/api/karaoke/bank/verify":
+            if not self.require(admin=True):return
+            with connect(self.server.root) as db: return self.reply(200,{"assets":karaoke_bank.verify(db,self.server.root)})
+        if path == "/api/karaoke/proposals" or re.fullmatch(r"/api/karaoke/proposals/[a-f0-9]{32}/review",path):
+            user=self.require(admin=True)
+            if not user:return
+            try:
+                data=json.loads(self.read_exact(self.length(MAX_META)))
+                with connect(self.server.root) as db:
+                    db.execute("BEGIN IMMEDIATE")
+                    if path == "/api/karaoke/proposals":
+                        result=karaoke_bank.submit(db,data,validate_rows)
+                    else:
+                        result=karaoke_bank.review(db,path.split("/")[-2],data.get("decisions"),user["id"],validate_rows)
+                return self.reply(200,result)
+            except (ValueError,TypeError,KeyError,json.JSONDecodeError) as exc:
+                return self.reply(400,{"error":str(exc)})
         suggestion=re.fullmatch(r"/api/songs/([a-f0-9]{32})/suggestions",path)
         if suggestion:
             address=self.client_address[0];now=int(time.time())
@@ -942,7 +970,7 @@ class Handler(BaseHTTPRequestHandler):
                 meta["streamSha256"],meta["streamBytes"] = stream_sha,stream_size
                 with connect(self.server.root) as db:
                     db.execute("BEGIN IMMEDIATE")
-                    old = db.execute("SELECT revision,owner FROM songs WHERE id=?", (m[1],)).fetchone()
+                    old = db.execute("SELECT revision,owner,metadata,sha256 FROM songs WHERE id=?", (m[1],)).fetchone()
                     if old:
                         if user["role"] != "admin":
                             return self.reply(403, {"error":"Cantos enviados não podem ser alterados por membros."})
@@ -960,6 +988,7 @@ class Handler(BaseHTTPRequestHandler):
                         with stream_dest.open("rb") as f:
                             meta["streamSha256"] = hashlib.file_digest(f,"sha256").hexdigest()
                         meta["streamBytes"] = stream_dest.stat().st_size
+                    karaoke_bank.register(db, self.server.root, sha)
                     if old:
                         revision = old["revision"] + 1
                         db.execute("UPDATE songs SET metadata=?,sha256=?,revision=?,updated=?,active=1 WHERE id=?",
@@ -969,7 +998,8 @@ class Handler(BaseHTTPRequestHandler):
                         db.execute("INSERT INTO songs(id,metadata,sha256,revision,updated,owner) VALUES (?,?,?,?,?,?)",
                                    (m[1],json.dumps(meta,ensure_ascii=False),sha,revision,int(time.time()),user["id"]))
                         learning.shared_recording(db,user["id"],sha,m[1])
-                    db.execute("INSERT INTO song_reviews(song_id,status,created) VALUES(?,'pending',?) ON CONFLICT(song_id) DO UPDATE SET status='pending',created=excluded.created,reviewed=NULL,reviewer=NULL",(m[1],int(time.time())))
+                    if not old or karaoke_changed(json.loads(old["metadata"]), meta, old["sha256"], sha):
+                        db.execute("INSERT INTO song_reviews(song_id,status,created) VALUES(?,'pending',?) ON CONFLICT(song_id) DO UPDATE SET status='pending',created=excluded.created,reviewed=NULL,reviewer=NULL",(m[1],int(time.time())))
                 return self.reply(200, {"id":m[1], "revision":revision, "sha256":sha})
         except (ValueError, TypeError, json.JSONDecodeError, OSError) as e:
             self.reply(400, {"error":str(e)})
@@ -1011,7 +1041,8 @@ class Handler(BaseHTTPRequestHandler):
                 revision=old["revision"]+1
                 db.execute('INSERT OR IGNORE INTO song_revision_history(song_id,revision,metadata,saved) VALUES(?,?,?,?)',(m[1],old['revision'],old['metadata'],int(time.time())))
                 db.execute("UPDATE songs SET metadata=?,revision=?,updated=? WHERE id=?",(json.dumps(meta,ensure_ascii=False),revision,int(time.time()),m[1]))
-                db.execute("INSERT INTO song_reviews(song_id,status,created) VALUES(?,'pending',?) ON CONFLICT(song_id) DO UPDATE SET status='pending',created=excluded.created,reviewed=NULL,reviewer=NULL",(m[1],int(time.time())))
+                if karaoke_changed(current, meta):
+                    db.execute("INSERT INTO song_reviews(song_id,status,created) VALUES(?,'pending',?) ON CONFLICT(song_id) DO UPDATE SET status='pending',created=excluded.created,reviewed=NULL,reviewer=NULL",(m[1],int(time.time())))
             return self.reply(200,{"id":m[1],"revision":revision})
         except (ValueError,TypeError,json.JSONDecodeError) as e:
             return self.reply(400,{"error":str(e)})

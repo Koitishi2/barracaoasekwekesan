@@ -37,7 +37,9 @@ def outputs():
         if file in ("app.js", "recordings.js"):
             s = data.decode("utf-8").replace("\r\n", "\n")
             if file == "app.js":
-                s = replace_once(s, "'https://recordings.local/audio/'+encodeURIComponent(item.id)+'.wav'", "Recordings.audioUrl(item.id)")
+                local_audio = "'https://recordings.local/audio/'+encodeURIComponent(item.id)+'.wav'"
+                if s.count(local_audio) != 2: raise ValueError("Referências de áudio local inesperadas.")
+                s = s.replace(local_audio, "Recordings.audioUrl(item.id)")
             else:
                 s = replace_once(s, "https://recordings.local/audio/'+esc(id)+'.wav", "'+Recordings.audioUrl(id)+'")
             data = s.encode()

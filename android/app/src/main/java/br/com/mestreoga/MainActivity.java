@@ -17,9 +17,12 @@ import android.webkit.ValueCallback;
 
 public class MainActivity extends Activity {
     private WebView web;
+    private PlaybackCache playbackCache;
     private LocalRecordings recordings;
     private SpeechReader reader;
     private CloudSync cloud;
+    private VersionReporter versions;
+    public void reportVersion(){if(versions!=null)versions.ping();}
     private ContributionsBridge contributions;
     private MonthlyNotifications monthlyNotifications;
     private AdminPaymentAlerts adminPaymentAlerts;
@@ -33,6 +36,7 @@ public class MainActivity extends Activity {
         WebView.setWebContentsDebuggingEnabled((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0);
         getWindow().setStatusBarColor(Color.rgb(38, 5, 12));
         getWindow().setNavigationBarColor(Color.rgb(38, 5, 12));
+        playbackCache = new PlaybackCache(this);
         web = new WebView(this);
         web.setBackgroundColor(Color.rgb(5, 25, 15));
         WebSettings settings = web.getSettings();
@@ -46,7 +50,7 @@ public class MainActivity extends Activity {
         settings.setBlockNetworkLoads(false);
         recordings = new LocalRecordings(this);
         web.addJavascriptInterface(recordings, "Recordings");
-        cloud=new CloudSync(this,recordings);web.addJavascriptInterface(cloud,"CloudSync");
+        cloud=new CloudSync(this,recordings);versions=new VersionReporter(this,cloud);web.addJavascriptInterface(cloud,"CloudSync");
         contributions=new ContributionsBridge(this,cloud);web.addJavascriptInterface(contributions,"ContributionsBridge");
         adminPaymentAlerts=new AdminPaymentAlerts(this);web.addJavascriptInterface(adminPaymentAlerts,"AdminPaymentAlerts");
         monthlyNotifications=new MonthlyNotifications(this);web.addJavascriptInterface(monthlyNotifications,"MonthlyNotifications");
@@ -100,6 +104,8 @@ public class MainActivity extends Activity {
                 }
             }
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                WebResourceResponse cached=playbackCache.response(request);
+                if(cached!=null)return cached;
                 WebResourceResponse local=recordings.audioResponse(request);
                 if(local!=null)return local;
                 Uri uri=request.getUrl();
@@ -214,6 +220,7 @@ public class MainActivity extends Activity {
         if(web!=null)web.evaluateJavascript("window.calendarExportStatus && window.calendarExportStatus("+ok+")",null);
     }
     @Override protected void onPause() {
+        if(versions!=null)versions.pause();
         AdminPaymentAlerts.stop();
         getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if(recordings!=null&&recordings.isRecording())recordings.stop();
@@ -225,6 +232,7 @@ public class MainActivity extends Activity {
     }
     @Override protected void onResume() {
         super.onResume();
+        if(versions!=null)versions.resume();
         AdminPaymentAlerts.start(this);
         if(web!=null)web.evaluateJavascript("window.openPaymentReview && window.openPaymentReview()",null);
         if (web != null) web.evaluateJavascript("window.resumeFromBackground && window.resumeFromBackground()", null);
@@ -235,6 +243,7 @@ public class MainActivity extends Activity {
     }
     @Override protected void onDestroy() {
         if(contributions!=null)contributions.close();
+        if(versions!=null)versions.close();
         if(cloud!=null)cloud.close();
         if(updater!=null)updater.close();
         if(backup!=null)backup.close();

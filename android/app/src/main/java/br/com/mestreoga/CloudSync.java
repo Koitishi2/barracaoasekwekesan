@@ -55,7 +55,7 @@ public final class CloudSync {
                 }
                 String token=response.getString("token"),accountName=response.optString("name",login==null?"":login.trim());
                 prefs.edit().putString("token",token).putString("account_name",accountName).putLong("verified_at",System.currentTimeMillis()).apply();
-                event("authenticated","Logado com sucesso como "+accountName+".");sync();
+                activity.reportVersion();event("authenticated","Logado com sucesso como "+accountName+".");sync();
             }catch(SocketTimeoutException e){event("error","O servidor demorou a responder. Verifique a conexão e tente novamente.");}
             catch(IOException e){event("error","Sem conexão segura com o servidor. Verifique a internet e tente novamente.");}
             catch(Exception e){event("error","Resposta inválida do servidor. Tente novamente mais tarde.");}

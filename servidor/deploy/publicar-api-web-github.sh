@@ -5,7 +5,7 @@ APP=/opt/ase-kwe-kesan-sync
 SERVICE=ase-kwe-kesan-sync
 PUBLIC=https://cantos.umaamigaarquiteta.cloud
 sha256sum -c checksums
-python3 -m py_compile server.py transcription_quality.py contributions.py recovery.py learning.py listening.py
+python3 -m py_compile server.py transcription_quality.py contributions.py recovery.py learning.py listening.py karaoke_bank.py app_versions.py
 # OCR local para comprovantes Pix. Instala apenas quando ausente.
 if ! command -v tesseract >/dev/null || ! command -v pdftotext >/dev/null || ! command -v pdftoppm >/dev/null || ! tesseract --list-langs 2>/dev/null | grep -qx por; then
   command -v apt-get >/dev/null || { echo "Instale tesseract-ocr, tesseract-ocr-por e poppler-utils."; exit 1; }
@@ -14,7 +14,7 @@ if ! command -v tesseract >/dev/null || ! command -v pdftotext >/dev/null || ! c
 fi
 test -d "$APP/web" && test ! -e "$APP/web.next" && test ! -e "$APP/web.previous"
 BACK=$(mktemp -d /var/backups/ase-api-web-XXXXXX)
-files=(server.py transcription_quality.py contributions.py recovery.py learning.py listening.py)
+files=(server.py transcription_quality.py contributions.py recovery.py learning.py listening.py karaoke_bank.py app_versions.py)
 for f in "${files[@]}"; do if [ -f "$APP/$f" ]; then cp -a "$APP/$f" "$BACK/$f"; fi; done
 cp -a "$APP/web" "$BACK/web"
 python3 - "$BACK" <<'PY'

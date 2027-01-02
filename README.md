@@ -12,7 +12,14 @@ Aplicativo Android e versão web instalável para aprender pontos, compartilhar 
 - Qwen Audio ASR é consultado primeiro quando chave, workspace e região estão configurados no painel. Gemini assume em caso de falha. Os resultados seguem para revisão de versos e tempos.
 - Configure uma chave DashScope da mesma região do workspace em Serviços de transcrição. O uso da API pode gerar cobranças.
 
-## Versão 0.0.88
+## Versão atual 0.0.98
+
+- O Android consulta o manifesto do servidor e baixa o APK dentro do aplicativo, com progresso, verificação SHA-256 e assinatura. O Android solicita confirmação da instalação.
+- A versão 0.0.94 ainda abre o GitHub. Para migrar, instale uma vez o [APK oficial 0.0.98](https://cantos.umaamigaarquiteta.cloud/updates/ase-kwe-kesan-0.0.98.apk) sobre a instalação existente, preservando os dados.
+- O teste por USB confirmou a tela, os acentos e a consulta de versão no Galaxy S23 Ultra. O download interno de uma versão posterior ainda precisa de teste físico.
+- O servidor ainda não registra a versão instalada por conta. Downloads do GitHub não representam usuários ativos.
+
+### Versão 0.0.88
 
 - Transcrição exclusivamente pelo Gemini no servidor, com segunda chave Gemini opcional. O APK não inclui Vosk.
 - A gravação pede confirmação de revisão antes do envio. O painel recebe uma fila de transcrições com aviso de pendências, edição de versos e tempos e confirmação administrativa.
@@ -40,7 +47,7 @@ Aplicativo Android e versão web instalável para aprender pontos, compartilhar 
 - [Abrir aplicativo web](https://cantos.umaamigaarquiteta.cloud/mobile/)
 - [Consultar versão web publicada](https://cantos.umaamigaarquiteta.cloud/mobile/release.json)
 
-O aplicativo verifica atualizações na Release estável do GitHub. O download é interno e mostra o progresso. A instalação exige confirmação do Android e pode exigir autorização para instalar dessa origem. A assinatura e o SHA-256 são verificados.
+Na 0.0.84, o fluxo de atualização era diferente. Consulte a versão atual acima para o funcionamento da 0.0.98. A instalação exige confirmação do Android e pode exigir autorização para instalar dessa origem. A assinatura e o SHA-256 são verificados.
 
 ## Auditoria local 0.0.83
 
@@ -105,7 +112,7 @@ O comando incrementa a versão, sincroniza a web, testa, compila e verifica a as
 python tools/publish_github.py dist/PASTA-DO-PACOTE
 ```
 
-O GitHub CLI precisa estar autenticado. O script verifica o SHA-256 e cria uma Release pública. O APK permanece no GitHub.
+O GitHub CLI precisa estar autenticado. O script verifica o SHA-256 e cria uma Release pública. O APK também é publicado no servidor para atualização interna.
 
 ## Servidor e web
 
@@ -115,7 +122,7 @@ A API usa Python, SQLite e ffmpeg. A leitura de comprovantes usa Tesseract com p
 python tools/stage_web_api.py
 ```
 
-O comando prepara a API e a web em `dist/` e gera um BAT local. O publicador SSH solicita a senha no terminal e grava o resultado em `logs/ssh/`. O fluxo sincronizado também atualiza o manifesto de versão do APK, cujo arquivo está no GitHub.
+O comando prepara a API e a web em `dist/` e gera um BAT local. O publicador SSH solicita a senha no terminal e grava o resultado em `logs/ssh/`. O fluxo sincronizado publica o APK e o manifesto em `/updates/` no servidor. O GitHub mantém a Release oficial como alternativa de distribuição.
 
 Configure os serviços de transcrição pelo painel administrativo ou pelas variáveis de ambiente no servidor. A recuperação SMS depende de TextBee ou Twilio configurado e de um emissor autorizado. Confirmação Pix automática pelo banco exige integração financeira autorizada. OCR e OFX auxiliam a conciliação, sem comprovar por si sós um crédito bancário.
 

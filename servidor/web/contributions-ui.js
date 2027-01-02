@@ -34,7 +34,7 @@
     const info=el('p',a.available?
       'Beneficiário '+(a.beneficiaryMatch?'identificado':'não confirmado')+
       ' · Valor '+(a.amount?'R$ '+a.amount+',00':'não identificado')+
-      ' · Data '+(a.date?a.date.split('-').reverse().join('/'):'não identificada'):
+      ' · Data '+(a.date?a.date.split('-').reverse().join('/'):'não identificada')+(a.time?' · Horário '+a.time:''):
       'Leitura indisponível. Confira manualmente.','contrib-muted');
     target.append(info);
     for(const warning of a.warnings||[])target.append(el('p',warning,'contrib-muted'));
@@ -42,10 +42,17 @@
      amountInput.value=String(a.amount);dateInput.value=a.date;
      target.append(el('p','Dados preenchidos para revisão. Confira o crédito no extrato antes de confirmar.','contrib-muted'));
     }
-    const bytes=Uint8Array.from(atob(f.data),x=>x.charCodeAt(0));
-    const url=URL.createObjectURL(new Blob([bytes],{type:f.mime}));
-    const link=el('a','Abrir comprovante original');link.href=url;link.download='comprovante.'+({'application/pdf':'pdf','image/png':'png','image/jpeg':'jpg'}[f.mime]||'bin');
-    target.append(link);
+    if(window.ContributionsBridge){
+     target.append(button('Abrir comprovante original',()=>{
+      const error=ContributionsBridge.openReceipt(f.mime,f.data);
+      if(error)fail(Error(error));
+     }));
+    }else{
+     const bytes=Uint8Array.from(atob(f.data),x=>x.charCodeAt(0));
+     const url=URL.createObjectURL(new Blob([bytes],{type:f.mime}));
+     const link=el('a','Abrir comprovante original');link.href=url;link.target='_blank';link.rel='noopener';
+     target.append(link);
+    }
    }),'contrib-secondary');
   }
   function card(title,subtitle=''){const c=el('section','','contrib-card');c.append(el('h2',title));if(subtitle)c.append(el('p',subtitle,'contrib-muted'));return c}
@@ -53,6 +60,10 @@
    const ticket=++serial;
    const data=await call('me?month='+month);if(ticket!==serial)return;
    state=data;amount=Number(data.payment?.amount)>=100?Number(data.payment.amount):100;
+   if(data.role==='admin'&&window.AdminPaymentAlerts&&!AdminPaymentAlerts.isEnabled()&&!localStorage.getItem('ase:admin-payment-permission-asked')){
+    localStorage.setItem('ase:admin-payment-permission-asked','1');
+    AdminPaymentAlerts.enable();
+   }
    if(data.role==='admin'){
     adminData=await call('admin/list?month='+month);
     if(!selectedPerson&&adminTab==='pessoas'&&adminData.users.length){
@@ -123,9 +134,11 @@
    if(pending.length){
     const latest=pending[0];
     banner.append(el('p',latest.name+' · '+monthLabel(latest.month),'contrib-muted'));
-    banner.append(button('Ver pagamentos pendentes',run(async()=>{
-     month=latest.month;adminTab='pagamentos';paymentFilter='pending';await load();
-    }),'contrib-btn'));
+    for(const item of pending){
+     banner.append(button(item.name+' · '+monthLabel(item.month),run(async()=>{
+      month=item.month;adminTab='pagamentos';paymentFilter='pending';await load();
+     }),'contrib-btn'));
+    }
    }
    if(!window.AdminPaymentAlerts&&'Notification' in window&&Notification.permission!=='granted'){
     banner.append(button('Ativar avisos neste navegador',async()=>{
@@ -137,6 +150,7 @@
    if(window.AdminPaymentAlerts){
     banner.append(el('small','Avisos imediatos com o app aberto. Em segundo plano, a verificação é periódica e depende do Android.','contrib-muted'));
     banner.append(button('Ativar notificações no Android',()=>window.AdminPaymentAlerts.enable(),'contrib-secondary'));
+    banner.append(button('Testar notificação neste aparelho',()=>window.AdminPaymentAlerts.test(),'contrib-secondary'));
     banner.append(button('Desativar monitoramento',()=>window.AdminPaymentAlerts.disable(),'contrib-secondary'));
    }
   }
@@ -174,57 +188,33 @@
     amount=n;draw();
    }),'contrib-secondary'));
    if(state.pix&&payment.status!=='paid'){
-    const box=el('div','','contrib-pix'),qr=el('div','','contrib-qr');
-    let payload=state.pix.payloads[String(amount)]||null;
+    const box=el('div','','contrib-pix');
+    const key=String(state.pix.key||'').replace(/^\+55(?=[1-9][0-9]9[0-9]{8}$)/,'');
+    const copyKey=async()=>{
+     if(!key)throw Error('Chave Pix indisponível.');
+     if(window.copyContributionPix)await window.copyContributionPix(key);
+     else if(navigator.clipboard)await navigator.clipboard.writeText(key);
+     else throw Error('Cópia indisponível neste navegador.');
+    };
+    box.append(el('b','Chave Pix · '+state.pix.merchant),el('p',key),
+     button('Copiar chave Pix',run(async()=>{await copyKey();message.textContent='Chave Pix copiada.'})));
     const picker=el('div','','contrib-bank-picker');picker.hidden=true;
     const banks=[['nubank','Nubank'],['picpay','PicPay'],['inter','Inter'],['bb','Banco do Brasil'],['caixa','Caixa'],['itau','Itaú'],['bradesco','Bradesco'],['santander','Santander'],['other','Outro banco']];
     const [bankField,bank]=select('Banco para pagar',banks,'nubank');
-    const copyPix=async()=>{
-     if(!payload)throw Error('Aguarde a geração do Pix.');
-     if(window.copyContributionPix)await window.copyContributionPix(payload);
-     else if(navigator.clipboard)await navigator.clipboard.writeText(payload);
-     else throw Error('Cópia indisponível neste navegador.');
-     await call('intent',{month,amount});
-    };
-    const copy=button('Escolher banco e copiar Pix',()=>{
-     picker.hidden=!picker.hidden;copy.setAttribute('aria-expanded',String(!picker.hidden));
-    });
-    copy.setAttribute('aria-expanded','false');
-    const nativeBank=!!window.ContributionsBridge;
-    const launch=button(nativeBank?'Copiar Pix e abrir banco':'Copiar Pix',run(async()=>{
-     if(!payload)throw Error('Aguarde a geração do Pix.');
+    const choose=button('Escolher banco',()=>{picker.hidden=!picker.hidden;choose.setAttribute('aria-expanded',String(!picker.hidden))});
+    choose.setAttribute('aria-expanded','false');
+    const launch=button(window.ContributionsBridge?'Copiar chave e abrir banco':'Copiar chave',run(async()=>{
      const name=banks.find(b=>b[0]===bank.value)[1];
-     if(nativeBank){
-      let result;
-      try{result=ContributionsBridge.copyAndOpenBank(bank.value,payload)}
-      catch(_){await copyPix();message.textContent='Pix copiado. Abra '+name+' manualmente. Atualize o aplicativo para abertura direta.';return}
-      if(result==='invalid'||result==='copy_failed')throw Error('Não foi possível copiar o Pix. Tente novamente.');
-      message.textContent=result==='opened'?'Pix copiado. No banco, use Pix Copia e Cola.':
-       result==='missing'?'Pix copiado. '+name+' não foi encontrado neste aparelho. Abra o banco manualmente.':
-       result==='copied'?'Pix copiado. Abra seu banco manualmente.':'Pix copiado. Não foi possível abrir '+name+'. Abra o banco manualmente.';
-      call('intent',{month,amount}).catch(()=>{});
-     }else{
-      await copyPix();
-      message.textContent='Pix copiado. Abra '+name+' e use Pix Copia e Cola.';
-     }
+     if(window.ContributionsBridge&&/^[0-9]{11}$/.test(key)){
+      const result=ContributionsBridge.copyAndOpenBank(bank.value,key);
+      if(result==='invalid'||result==='copy_failed')throw Error('Não foi possível copiar a chave.');
+      message.textContent=result==='opened'?'Chave copiada. No banco, escolha Pix por chave.':'Chave copiada. Abra '+name+' manualmente.';
+     }else{await copyKey();message.textContent='Chave copiada. Abra seu banco e escolha Pix por chave.';}
     }));
-    const onlyCopy=button('Somente copiar Pix',run(async()=>{
-     await copyPix();message.textContent='Pix copiado. Abra seu banco e cole em Pix Copia e Cola.';
-    }),'contrib-secondary');
-    picker.append(bankField,launch,onlyCopy,el('p','A confirmação acontece no aplicativo do banco. No navegador, abra o banco manualmente.','contrib-muted'));
-    const paint=()=>{try{const code=qrcode(0,'M');code.addData(payload);code.make();qr.innerHTML=code.createSvgTag(4,4)}catch(e){qr.textContent='QR indisponível'}};
-    if(payload)paint();else{
-     copy.disabled=true;qr.textContent='Gerando Pix…';
-     const requested=amount,requestedMonth=month;
-     call('pix',{month:requestedMonth,amount:requested}).then(result=>{
-      if(requested!==amount||requestedMonth!==month||!box.isConnected)return;
-      payload=result.payload;paint();copy.disabled=false;
-     }).catch(e=>{qr.textContent='Não foi possível gerar o Pix.';fail(e)});
-    }
-    box.append(qr,el('b','Pix · '+state.pix.merchant),el('p','Escaneie o QR Code ou copie o código Pix.','contrib-muted'));
-    box.append(copy,picker);
+    picker.append(bankField,launch);
+    box.append(choose,picker,el('p','No banco, escolha Pix por chave e cole o número. Confira o recebedor antes de pagar.','contrib-muted'));
     c.append(box);
-   }else if(payment.status!=='paid')c.append(el('p','Pix ainda não configurado pela administração.','contrib-muted'));
+   }
    if(payment.status!=='paid'){
     const upload=el('label','Comprovante opcional (PDF, JPG ou PNG, até 2 MB)','contrib-field'),file=el('input');
     file.type='file';file.accept='application/pdf,image/jpeg,image/png';upload.append(file);c.append(upload);
@@ -243,6 +233,36 @@
    if(state.role==='admin'&&adminData)drawAdmin();
    wrap.append(message);
   }
+  function renderVersions(panel){
+   const refresh=async()=>{
+    panel.replaceChildren(el('p','Carregando versões…','contrib-muted'));
+    try{
+     const data=await window.contributionApi('/api/versions/usage');
+     panel.replaceChildren(el('h3','Versões em uso'),el('p','Dados informados pelo aplicativo ao acessar o servidor. Versões antigas podem aparecer como desconhecidas.','contrib-muted'));
+     panel.append(button('Atualizar lista',refresh,'contrib-secondary'));
+     const stats=el('div','','contrib-stats');
+     for(const [label,value] of [['Ativos em 7 dias',data.active7],['Ativos em 30 dias',data.active30],['Sem versão informada',data.unknown]]){
+      const s=el('div','','contrib-stat');s.append(el('strong',String(value)),el('span',label));stats.append(s);
+     }
+     panel.append(stats,el('p','Versão atual: '+data.latest.versionName));
+     for(const v of data.versions)panel.append(el('p',v.versionName+' · '+v.users+' usuário(s) · '+v.devices+' instalação(ões)'));
+     const date=t=>new Date(t*1000).toLocaleString('pt-BR');
+     for(const u of data.users){
+      const row=el('div','','contrib-stat');row.append(el('strong',u.name));
+      if(!u.devices.length)row.append(el('span','Versão desconhecida'));
+      for(const d of u.devices)row.append(el('span',d.version_name+(d.outdated?' · Desatualizada':'')+' · Último acesso: '+date(d.last_seen)));
+      if(u.devices.some(d=>d.outdated)){
+       const b=button('Avisar sobre atualização',async()=>{
+        if(!confirm('Enviar aviso de atualização para '+u.name+'?'))return;
+        b.disabled=true;
+        try{await window.contributionApi('/api/versions/notice',{userId:u.id});b.textContent='Aviso enviado'}catch(e){b.disabled=false;fail(e)}
+       },'contrib-secondary');row.append(b);
+      }
+      panel.append(row);
+     }
+    }catch(e){panel.replaceChildren(el('p',e.message,'contrib-muted'),button('Tentar novamente',refresh,'contrib-secondary'))}
+   };refresh();
+  }
   function drawAdmin(){
    const c=card('Gestão da contribuição','Confira os pagamentos em revisão e registre a data do crédito.');
    const members=adminData.users.filter(u=>u.role!=='admin'&&u.active);
@@ -260,7 +280,7 @@
     }
     draw();
    })();
-   for(const [key,label] of [['resumo','Resumo'],['pagamentos','Pagamentos'],['pessoas','Pessoas'],['usuarios','Usuários e senhas'],['sms','SMS'],['adicionar','Adicionar pessoa'],['prazos','Vencimentos'],['pix','Pix']]){
+   for(const [key,label] of [['resumo','Resumo'],['pagamentos','Pagamentos'],['pessoas','Pessoas'],['usuarios','Usuários e senhas'],['versoes','Versões em uso'],...(window.AdminPaymentAlerts?[]:[['sms','SMS']]),['adicionar','Adicionar pessoa'],['prazos','Vencimentos'],['pix','Pix']]){
     const panel=el('div','','contrib-tab-panel');panel.hidden=key!==adminTab;panels[key]=panel;
     const tab=button(label,()=>drawPage(key),'contrib-tab');tab.setAttribute('aria-pressed',String(key===adminTab));nav.append(tab)
    }
@@ -270,8 +290,9 @@
     const stat=el('div','','contrib-stat');stat.append(el('strong',String(num)),el('span',title));summary.append(stat)
    }
    panels.resumo.append(summary);
+   if(adminTab==='versoes')renderVersions(panels.versoes);
    window.renderUserSecurity?.(panels.usuarios,adminData.users,state.userId);
-   window.renderSmsStatus?.(panels.sms,()=>window.contributionApi('/api/recovery/status'),body=>window.contributionApi('/api/recovery/test-sms',body));
+   if(panels.sms)window.renderSmsStatus?.(panels.sms,()=>window.contributionApi('/api/recovery/status'),body=>window.contributionApi('/api/recovery/test-sms',body));
    const pagination=(panel,items,render,key)=>{
     const size=5,pages=Math.max(1,Math.ceil(items.length/size));
     let page=Math.min(window['contribPage_'+key]||0,pages-1);

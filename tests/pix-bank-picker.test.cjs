@@ -16,20 +16,20 @@ async function test(file,native){
  const root=new Element('root');
  await window.renderContributions(root,async(path,body)=>{
   calls.push([path,body]);
-  if(path.includes('/me?'))return {role:'member',payment:{status:'pending',amount:100},monthlyPaid:[],pix:{merchant:'Casa',payloads:{'100':'PIX-TEST'}}};
+  if(path.includes('/me?'))return {role:'member',payment:{status:'pending',amount:100},monthlyPaid:[],pix:{merchant:'Casa',key:'95991200406',payloads:{'100':'PIX-TEST'}}};
   return {};
  });
  const find=t=>all(root).find(e=>e.textContent===t);
- const choose=find('Escolher banco e copiar Pix');assert.ok(choose);
+ const choose=find('Escolher banco');assert.ok(choose);
  choose.onclick();assert.equal(choose.attrs['aria-expanded'],'true');
- await find(native?'Copiar Pix e abrir banco':'Copiar Pix').onclick();
- assert.deepEqual(copied,['PIX-TEST']);
- assert.ok(calls.some(([p])=>p.endsWith('/intent')));
+ await find(native?'Copiar chave e abrir banco':'Copiar chave').onclick();
+ assert.deepEqual(copied,['95991200406']);
+ assert.ok(!calls.some(([p])=>p.endsWith('/intent')));
  assert.deepEqual(opened,native?['nubank']:[]);
  const bank=all(root).find(e=>e.tag==='select'&&e.children.some(o=>o.value==='picpay'));
  assert.ok(bank);
  for(const id of ['picpay','inter','bb','caixa','itau','bradesco','santander','other']){
-  bank.value=id;await find(native?'Copiar Pix e abrir banco':'Copiar Pix').onclick();
+  bank.value=id;await find(native?'Copiar chave e abrir banco':'Copiar chave').onclick();
   if(native)assert.equal(opened.at(-1),id);
   else assert.equal(opened.length,0);
  }
@@ -83,7 +83,7 @@ async function testPaid(file){
  await window.renderContributions(root,async()=>({role:'member',payment:{status:'paid',amount:150,paid_date:'2026-12-23'},monthlyPaid:[],pix:{merchant:'Casa',payloads:{'100':'PIX'}}}));
  const texts=all(root).map(e=>e.textContent||'');
  assert.ok(texts.some(t=>t.includes('23/12/2026')));
- assert.ok(!texts.includes('Escolher banco e copiar Pix'));
+ assert.ok(!texts.includes('Escolher banco'));
  assert.ok(!texts.includes('Informar que paguei'));
  assert.ok(!texts.includes('Atualizar valor'));
 }

@@ -54,6 +54,20 @@ public final class AdminPaymentAlerts {
 
     }
 
+    @JavascriptInterface public boolean isEnabled(){return prefs(activity).getBoolean("enabled",false)&&allowed(activity);}
+    @JavascriptInterface public void test(){
+        activity.runOnUiThread(()->{
+            if(!allowed(activity)){enable();return;}
+            NotificationManager manager=(NotificationManager)activity.getSystemService(Context.NOTIFICATION_SERVICE);
+            if(Build.VERSION.SDK_INT>=26)manager.createNotificationChannel(new NotificationChannel("admin-payments","Confirmações de pagamento",NotificationManager.IMPORTANCE_HIGH));
+            if(!manager.areNotificationsEnabled())return;
+            Intent open=new Intent(activity,MainActivity.class).putExtra("payment_review",true).setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            PendingIntent tap=PendingIntent.getActivity(activity,9202,open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+            Notification.Builder builder=Build.VERSION.SDK_INT>=26?new Notification.Builder(activity,"admin-payments"):new Notification.Builder(activity);
+            manager.notify(9202,builder.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("Teste de pagamento")
+                .setContentText("Aviso de teste. Nenhum pagamento foi criado.").setContentIntent(tap).setAutoCancel(true).build());
+        });
+    }
     @JavascriptInterface public void disable(){disable(activity);}
     void permissionResult(boolean granted){
 
@@ -67,9 +81,13 @@ public final class AdminPaymentAlerts {
 
         JobScheduler jobs=(JobScheduler)c.getSystemService(Context.JOB_SCHEDULER_SERVICE);
 
-        jobs.schedule(new JobInfo.Builder(JOB,new ComponentName(c,Job.class))
-
-          .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPeriodic(15*60*1000L).build());
+        if(jobs==null)return;
+        try {
+            jobs.schedule(new JobInfo.Builder(JOB,new ComponentName(c,Job.class))
+              .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPeriodic(15*60*1000L).build());
+        } catch (SecurityException | IllegalArgumentException e) {
+            android.util.Log.w("AdminPaymentAlerts","Não foi possível agendar avisos em segundo plano.",e);
+        }
 
     }
 
@@ -88,7 +106,7 @@ public final class AdminPaymentAlerts {
     static synchronized void start(Context c){
         if(!prefs(c).getBoolean("enabled",false)||!allowed(c))return;
         JobScheduler jobs=(JobScheduler)c.getSystemService(Context.JOB_SCHEDULER_SERVICE);
-        if(jobs.getPendingJob(JOB)==null)schedule(c);
+        if(jobs!=null&&jobs.getPendingJob(JOB)==null)schedule(c);
         if(foreground!=null&&!foreground.isShutdown())return;
         Context app=c.getApplicationContext();
         foreground=Executors.newSingleThreadScheduledExecutor();
@@ -161,7 +179,7 @@ public final class AdminPaymentAlerts {
 
                   .setContentTitle(item.optString("kind").equals("validated")?"Comprovante validado pela IA":"Pagamento aguardando aprovação")
 
-                  .setContentText(item.optString("name")+" · "+item.optString("month"))
+                  .setContentText(item.optString("name")+" Â· "+item.optString("month"))
 
                   .setVisibility(Notification.VISIBILITY_PRIVATE).setContentIntent(tap).setAutoCancel(true).build();
 

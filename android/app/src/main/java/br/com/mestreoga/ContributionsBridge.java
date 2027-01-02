@@ -21,13 +21,13 @@ public final class ContributionsBridge {
     @JavascriptInterface public void request(int id,String path,String body){
         if(closed)return;
         jobs.execute(()->{
-            int status=0;String result="{\"error\":\"Falha na conexão.\"}";
+            int status=0;String result="{\"error\":\"Falha na conexÃ£o.\"}";
             HttpURLConnection c=null;
             try{
                 boolean versions=path!=null&&path.matches("/api/versions/(usage|notice)");
                 boolean learning=path!=null&&path.matches("/api/learning/(home|profile|admin|start|complete|record|playlist|playlists|listen/start|listen/tick|preceitos|preceitos/start|preceitos/complete)(\\?[a-zA-Z0-9=&%-]*)?");
                 boolean recovery=path!=null&&path.matches("/api/recovery/((link|reset)/(start|finish)|admin-reset|change|status|test-sms)");
-                if(!versions&&!recovery&&!learning&&(path==null||!path.matches("/api/contributions/(me|report|intent|pix|reminders/read|admin/(list|user|payment|pix|deadline|remove|receipt|history|import|person-deadline))(\\?[a-zA-Z0-9=&%-]*)?")))throw new IOException("Rota inválida.");
+                if(!versions&&!recovery&&!learning&&(path==null||!path.matches("/api/contributions/(me|report|intent|pix|reminders/read|admin/(list|user|payment|pix|deadline|remove|receipt|history|import|person-deadline))(\\?[a-zA-Z0-9=&%-]*)?")))throw new IOException("Rota invÃ¡lida.");
                 String token=cloud.sessionToken();if(token.isEmpty()&&(!recovery||!path.startsWith("/api/recovery/reset/")))throw new IOException("Entre na sua conta.");
                 c=(HttpURLConnection)new URL("https://cantos.umaamigaarquiteta.cloud"+path).openConnection();
                 c.setConnectTimeout(12000);c.setReadTimeout(path.contains("/admin/receipt")?65000:20000);c.setUseCaches(false);
@@ -45,6 +45,25 @@ public final class ContributionsBridge {
             activity.contributionResult(id,status,result);
         });
     }
+    @JavascriptInterface public String openReceipt(String mime,String encoded){
+        String ext="application/pdf".equals(mime)?"pdf":"image/png".equals(mime)?"png":"image/jpeg".equals(mime)?"jpg":null;
+        if(ext==null||encoded==null||encoded.length()>2796204)return "Comprovante invÃ¡lido.";
+        try{
+            byte[] bytes=android.util.Base64.decode(encoded,android.util.Base64.DEFAULT);
+            if(bytes.length==0||bytes.length>2097152)return "Comprovante invÃ¡lido.";
+            java.io.File dir=new java.io.File(activity.getCacheDir(),"receipts");
+            if(!dir.isDirectory()&&!dir.mkdirs())return "NÃ£o foi possÃ­vel preparar o comprovante.";
+            java.io.File file=new java.io.File(dir,"receipt."+ext);
+            try(java.io.FileOutputStream out=new java.io.FileOutputStream(file)){out.write(bytes);}
+            activity.runOnUiThread(()->{
+                try{
+                    android.content.Intent intent=new android.content.Intent(activity,ReceiptViewerActivity.class);
+                    intent.putExtra("extension",ext);activity.startActivity(intent);
+                }catch(Exception e){android.widget.Toast.makeText(activity,"Não foi possível abrir o comprovante.",android.widget.Toast.LENGTH_LONG).show();}
+            });
+            return "";
+        }catch(Exception e){return "NÃ£o foi possÃ­vel abrir o comprovante.";}
+    }
     static String bankPackage(String bank){
         if("nubank".equals(bank))return "com.nu.production";
         if("picpay".equals(bank))return "com.picpay";
@@ -58,7 +77,7 @@ public final class ContributionsBridge {
     }
     // The WebView calls this on its bridge thread. Copy and launch together on the UI thread.
     @JavascriptInterface public String copyAndOpenBank(String bank,String value){
-        if(value==null||value.length()>1000||!value.startsWith("000201"))return "invalid";
+        if(value==null||value.length()>1000||!value.matches("[0-9]{11}"))return "invalid";
         String pkg=bankPackage(bank);
         java.util.concurrent.FutureTask<String> task=new java.util.concurrent.FutureTask<>(()->{
             try{

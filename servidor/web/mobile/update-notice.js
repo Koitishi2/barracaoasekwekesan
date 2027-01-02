@@ -12,7 +12,7 @@
   overlay.innerHTML='<section class="update-notice-card" role="dialog" aria-modal="true" aria-labelledby="updateNoticeTitle"><h2 id="updateNoticeTitle">Nova atualização disponível</h2><p id="updateNoticeMessage"></p><div class="rec-actions"><button class="rec-btn" id="noticeDownload">Atualizar</button><button class="account-link" id="noticeLater">Mais tarde</button></div></section>';
   overlay.querySelector('#updateNoticeMessage').textContent=pending;
   if(window.WebUpdates)overlay.querySelector('#noticeDownload').textContent='Atualizar e recarregar';
-  else overlay.querySelector('#noticeDownload').textContent='Baixar atualização';
+  else overlay.querySelector('#noticeDownload').textContent='Baixar no aplicativo';
   document.body.append(overlay);
   const close=()=>overlay.remove();
   overlay.querySelector('#noticeLater').onclick=close;

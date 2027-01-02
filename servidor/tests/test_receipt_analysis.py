@@ -4,6 +4,20 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from contributions import parse_receipt_text
 
 class ReceiptAnalysisTest(unittest.TestCase):
+    def test_inter_receipt_separate_lines(self):
+        text = "\n".join(["Pix enviado", "R$ 100,00", "Sobre a transação",
+                          "Data do pagamento", "Sábado,", "02/01/2027",
+                          "Horário", "10h00", "ID da transação", "E00416968",
+                          "Quem recebeu", "Nome", "Décio de Albuquerque",
+                          "CPF/CNPJ", "***.549.147-**", "Instituição", "Nu Pagamentos - Ip"])
+        result = parse_receipt_text(text)
+        self.assertTrue(result["suggested"])
+        self.assertEqual((result["amount"], result["date"], result["time"]), (100, "2027-01-02", "10:00"))
+
+    def test_inter_payer_is_not_recipient(self):
+        text = "Pix enviado\nR$ 100,00\nData do pagamento\n02/01/2027\nQuem recebeu\nNome\nOutra Pessoa\nQuem pagou\nNome\nDécio de Albuquerque"
+        self.assertFalse(parse_receipt_text(text)["beneficiaryMatch"])
+
     def test_local_ocr_pipeline(self):
         from unittest.mock import patch
         from types import SimpleNamespace

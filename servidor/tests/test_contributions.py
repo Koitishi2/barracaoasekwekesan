@@ -21,10 +21,18 @@ class ContributionsTest(unittest.TestCase):
   try:r=urllib.request.urlopen(req,timeout=10)
   except urllib.error.HTTPError as e:r=e
   with r:return r.status,json.loads(r.read())
+ def test_mobile_pix_key_payload(self):
+  key=contributions.normalize_pix_key('95991200406')
+  self.assertEqual(key,'+5595991200406')
+  self.assertEqual(contributions.normalize_pix_key('teste@example.com'),'teste@example.com')
+  payload=contributions.pix_payload({'pix_key':'95991200406','merchant':'TESTE','city':'RIO'},100)
+  self.assertIn('0114+5595991200406',payload)
+  self.assertEqual(payload[-4:],f'{binascii.crc_hqx(payload[:-4].encode(),0xffff):04X}')
+
  def test_admin_payment_notifications(self):
   _,member=self.call('/api/register',data={'name':'Aviso Teste','login':'aviso.teste','password':'senha-teste-12345'})
   self.assertEqual(self.call('/api/contributions/admin/notifications',member['token'])[0],403)
-  self.assertEqual(self.call('/api/contributions/report',member['token'],{'month':'2027-01','amount':150})[0],200)
+  self.assertEqual(self.call('/api/contributions/report',member['token'],{'month':'2027-01','amount':150,'receipt':{'mime':'image/png','data':'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII='}})[0],200)
   code,body=self.call('/api/contributions/admin/notifications',self.admin)
   self.assertEqual(code,200)
   notice=next(n for n in body['notifications'] if n['userId']==member['id'])

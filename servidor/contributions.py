@@ -234,31 +234,39 @@ def parse_receipt_text(text):
             if m:
                 found.append(m.group(1).strip() or (lines[i+1] if i+1<len(lines) else ''))
         return found
-    recipients=labeled(r'^(?:nome do (?:beneficiario|recebedor|destinatario|favorecido)|beneficiario|recebedor|destinatario|favorecido|para)(?=\s|:|$)')
     expected=norm(PIX_BENEFICIARY)
     def recipient_name(x):
         return re.sub(r'^nome\s*[:\-]?\s*','',x).strip()
+    recipients=labeled(r'^(?:nome do (?:beneficiario|recebedor|destinatario|favorecido)|beneficiario|recebedor|destinatario|favorecido|para)(?=\s|:|$)')
+    # Bank layouts often use a section heading followed by separate Nome/value lines.
+    for i,line in enumerate(lines):
+        if re.fullmatch(r'(?:quem recebeu|(?:dados (?:do|da) )?(?:beneficiario|recebedor|destinatario|favorecido))\s*:?',line):
+            for following in lines[i+1:i+7]:
+                if re.match(r'^(?:quem pagou|pagador|remetente|origem|de onde|cpf|cnpj|instituicao|valor|data|horario)\b',following):break
+                recipients.append(following)
     name_ok=any(re.search(r'\b'+re.escape(expected)+r'\b',recipient_name(x)) for x in recipients)
-    if not name_ok:
-        for i,line in enumerate(lines):
-            if re.fullmatch(r'(?:dados do |dados do(a)? )?(?:beneficiario|recebedor|destinatario|favorecido)\s*:?',line):
-                for following in lines[i+1:i+4]:
-                    if re.match(r'^(?:pagador|remetente|origem|valor|data)\b',following):break
-                    if re.search(r'\b'+re.escape(expected)+r'\b',recipient_name(following)):name_ok=True
 
     values=set()
     for line in lines:
-        if re.search(r'\b(?:valor (?:pago|transferido|do pix|da transferencia)|valor)\b|^r\$',line):
+        if re.search(r'\b(?:valor (?:pago|transferido|do pix|da transferencia)|valor)\b|r\$',line):
             for m in re.finditer(r'(?:r\$\s*)?(\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\d{2})(?!\d)',line):
                 try: values.add(Decimal(m[1].replace('.','').replace(',','.')))
                 except InvalidOperation:pass
-    dates=set()
-    for line in labeled(r'^(?:data (?:do pagamento|da transferencia|do pix|de pagamento)|data e hora|data da transacao|data)(?=\s|:|$)'):
-        for d,m,y in re.findall(r'\b(\d{2})/(\d{2})/(\d{4})\b',line):
-            try:dates.add(date(int(y),int(m),int(d)).isoformat())
-            except ValueError:pass
+    dates=set();times=set()
+    for i,line in enumerate(lines):
+        if re.match(r'^(?:data (?:do pagamento|da transferencia|do pix|de pagamento|da transacao)|data e hora|data)(?=\s|:|$)',line):
+            # A weekday can occur between the label and the date.
+            for candidate in lines[i:i+3]:
+                for d,m,y in re.findall(r'\b(\d{2})/(\d{2})/(\d{4})\b',candidate):
+                    try:dates.add(date(int(y),int(m),int(d)).isoformat())
+                    except ValueError:pass
+        if re.match(r'^(?:horario|hora)(?=\s|:|$)',line):
+            for candidate in lines[i:i+2]:
+                for h,m in re.findall(r'\b(\d{1,2})[h:](\d{2})\b',candidate):
+                    if int(h)<24 and int(m)<60:times.add(f'{int(h):02d}:{int(m):02d}')
     amount=next(iter(values)) if len(values)==1 else None
     paid_date=next(iter(dates)) if len(dates)==1 else None
+    paid_time=next(iter(times)) if len(times)==1 else None
     pending=bool(re.search(r'\b(?:agendado|agendada|agendamento|pendente|processando|solicitado|solicitacao|falhou|recusado|cancelado|estornado)\b',norm(text)))
     valid_amount=amount is not None and amount>=100 and amount==amount.to_integral_value()
     warnings=[]
@@ -267,7 +275,7 @@ def parse_receipt_text(text):
     if not paid_date:warnings.append('Data de pagamento não identificada com segurança.')
     if pending:warnings.append('O texto menciona agendamento, pendência ou falha.')
     return {'available':True,'beneficiary':PIX_BENEFICIARY,'beneficiaryMatch':name_ok,
-            'amount':int(amount) if valid_amount else None,'date':paid_date,
+            'amount':int(amount) if valid_amount else None,'date':paid_date,'time':paid_time,
             'suggested':bool(name_ok and valid_amount and paid_date and not pending),'warnings':warnings}
 
 def month_value(value):
@@ -292,9 +300,23 @@ def contribution_amount(value):
         raise ValueError('Informe um valor inteiro de R$ 100 a R$ 999.999.')
     return value
 
+def normalize_pix_key(value):
+    key=str(value).strip()
+    # Brazilian mobile keys use the international E.164 representation.
+    digits=re.sub(r'[ ()-]', '', key)
+    if re.fullmatch(r'[1-9][0-9]9[0-9]{8}',digits):
+        def cpf_valid(n):
+            if len(set(n))==1:return False
+            for size in (9,10):
+                digit=(sum(int(n[i])*(size+1-i) for i in range(size))*10)%11
+                if (0 if digit==10 else digit)!=int(n[size]):return False
+            return True
+        if not cpf_valid(digits):return '+55'+digits
+    return key
+
 def pix_payload(settings,amount,txid='***'):
     def tlv(tag,value): return tag+f'{len(value):02d}'+value
-    account=tlv('00','br.gov.bcb.pix')+tlv('01',settings['pix_key'])
+    account=tlv('00','br.gov.bcb.pix')+tlv('01',normalize_pix_key(settings['pix_key']))
     payload=tlv('00','01')+tlv('26',account)+tlv('52','0000')+tlv('53','986')+tlv('54',f'{amount:.2f}')+tlv('58','BR')
     payload+=tlv('59',settings['merchant'])+tlv('60',settings['city'])+tlv('62',tlv('05',txid))+'6304'
     return payload+f'{binascii.crc_hqx(payload.encode("ascii"),0xffff):04X}'
@@ -337,7 +359,7 @@ def handle(h,method,path,connect,digest,ai_keys=None):
                 row=db.execute('SELECT status,amount,source,paid_date FROM contributions WHERE user_id=? AND month=?',(user['id'],month)).fetchone()
                 payment=dict(row) if row else {'status':'pending','amount':100}
                 pix=None
-                if settings:pix={'key':settings['pix_key'],'merchant':settings['merchant'],'payloads':{str(a):pix_payload(settings,a,payment_txid(user['id'],month)) for a in (100,)}}
+                if settings:pix={'key':normalize_pix_key(settings['pix_key']),'merchant':settings['merchant'],'payloads':{str(a):pix_payload(settings,a,payment_txid(user['id'],month)) for a in (100,)}}
                 source=payment.pop('source',None)
                 if source=='ai_receipt':payment['source']=source
                 if not payment.get('paid_date'):payment.pop('paid_date',None)
@@ -539,7 +561,7 @@ def handle(h,method,path,connect,digest,ai_keys=None):
                 audit(db,user['id'],'payment_'+status,uid+':'+month)
                 return committed_reply(200,{'ok':True})
             if method=='POST' and endpoint=='admin/pix':
-                key=str(data.get('key','')).strip();merchant=clean_ascii(data.get('merchant',''),25);city=clean_ascii(data.get('city',''),15)
+                key=normalize_pix_key(data.get('key',''));merchant=clean_ascii(data.get('merchant',''),25);city=clean_ascii(data.get('city',''),15)
                 if not re.fullmatch(r'[!-~]{1,77}',key) or not merchant or not city:raise ValueError('Informe chave Pix, nome do recebedor e cidade válidos.')
                 db.execute('INSERT OR REPLACE INTO contribution_settings VALUES(1,?,?,?)',(key,merchant,city))
                 audit(db,user['id'],'pix_updated','settings')

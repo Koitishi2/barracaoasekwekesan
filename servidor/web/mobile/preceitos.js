@@ -108,7 +108,7 @@
    try{
     let xp=0;
     const offline=!!session.offline;
-    if(!session.read&&!offline){const r=await api('/complete',{token:session.token,chapter:chapters[i][0]});progress=r;xp=r.xpAwarded}
+    if(!session.read&&!offline){const r=await api('/complete',{token:session.token,chapter:chapters[i][0]});progress={...r,read:Array.isArray(r?.read)?r.read:progress.read};xp=r?.xpAwarded||0}
     if(!connected())return;
     stop();root.innerHTML='<section class="pre-result" role="status"><div class="pre-confetti" aria-hidden="true"><i style="--pre-i:0"></i><i style="--pre-i:1"></i><i style="--pre-i:2"></i><i style="--pre-i:3"></i><i style="--pre-i:4"></i><i style="--pre-i:5"></i><i style="--pre-i:6"></i><i style="--pre-i:7"></i><i style="--pre-i:8"></i><i style="--pre-i:9"></i><i style="--pre-i:10"></i><i style="--pre-i:11"></i></div><div class="pre-big-icon">'+icon(i)+'</div><div class="pre-kicker">LEITURA CONCLUÍDA</div><h1>'+(xp?'Muito bem!':'Tema revisado')+'</h1><p>'+(xp?'+'+xp+' XP adicionados ao perfil.':offline?'Leitura concluída. O XP será disponibilizado quando o servidor estiver atualizado.':'Esta leitura já foi registrada.')+'</p><div class="pre-progress"><b>'+progress.read.length+' de 10 leituras</b></div>'+meter()+(progress.read.length===10?'<p>🏅 Insígnia Guardião dos Preceitos conquistada.</p>':'')+'<button data-next="'+(i+1)+'">'+(i<9?'Ler próximo tema →':'Voltar aos temas')+'</button><button class="pre-back" data-back>Todos os temas</button></section>';
     active=-1;window.scrollTo(0,0);
@@ -122,6 +122,6 @@
    else if(b.hasAttribute('data-next')){const i=Number(b.dataset.next);if(i<10)open(i);else list()}
   });
   list();
-  api('').then(r=>{if(connected()){progress=r;if(active===-1)list()}}).catch(()=>{if(connected()){const hero=root.querySelector('.pre-hero');if(hero){const msg=document.createElement('p');msg.className='pre-note';msg.textContent='Progresso indisponível no servidor. Você ainda pode ler os temas.';hero.append(msg)}}});
+  api('').then(r=>{if(connected()){progress={...r,read:Array.isArray(r?.read)?r.read:[]};if(active===-1)list()}}).catch(()=>{if(connected()){const hero=root.querySelector('.pre-hero');if(hero){const msg=document.createElement('p');msg.className='pre-note';msg.textContent='Progresso indisponível no servidor. Você ainda pode ler os temas.';hero.append(msg)}}});
  };
 })();

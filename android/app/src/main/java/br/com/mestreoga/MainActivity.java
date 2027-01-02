@@ -31,8 +31,8 @@ public class MainActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         WebView.setWebContentsDebuggingEnabled((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0);
-        getWindow().setStatusBarColor(Color.rgb(5, 36, 21));
-        getWindow().setNavigationBarColor(Color.rgb(5, 25, 15));
+        getWindow().setStatusBarColor(Color.rgb(38, 5, 12));
+        getWindow().setNavigationBarColor(Color.rgb(38, 5, 12));
         web = new WebView(this);
         web.setBackgroundColor(Color.rgb(5, 25, 15));
         WebSettings settings = web.getSettings();
@@ -92,6 +92,13 @@ public class MainActivity extends Activity {
             }
         });
         web.setWebViewClient(new WebViewClient() {
+            @Override public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                if (BuildConfig.APPLICATION_ID.endsWith(".designpreview") &&
+                    "file:///android_asset/index.html".equals(url)) {
+                    view.evaluateJavascript("var p=document.createElement('link');p.rel='stylesheet';p.href='design-preview.css';document.head.appendChild(p);document.body.classList.add('design-preview');", null);
+                }
+            }
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 WebResourceResponse local=recordings.audioResponse(request);
                 if(local!=null)return local;
@@ -111,7 +118,7 @@ public class MainActivity extends Activity {
             }
         });
         setContentView(web);
-        web.loadUrl("file:///android_asset/index.html");
+        web.loadUrl(BuildConfig.APPLICATION_ID.endsWith(".playerqa") ? "file:///android_asset/player-test.html" : BuildConfig.APPLICATION_ID.endsWith(".officialpreview") ? "file:///android_asset/layout-review.html" : BuildConfig.APPLICATION_ID.endsWith(".designpreview") ? "file:///android_asset/design-demo.html" : "file:///android_asset/index.html");
         updater.check();
     }
     public void notifyReader(String message) {

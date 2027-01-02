@@ -1,0 +1,40 @@
+/* Shared wine and gold surfaces */
+:root{--house-bg:#24060e;--house-surface:#350b15;--house-gold:#f7bd51;--house-edge:#9d6129}
+body{background:radial-gradient(ellipse at 90% 12%,#470d1a,transparent 46%),#21060d;color:#ffe6bf}
+body .brand,body:not([data-page="home"]) .brand:not(:has(+ main .dashboard)){background:#26050c;border-color:#a36328}
+body .brand .brand-copy strong{color:#ffe3ae}
+#nav{background:#290710;border-color:#a36328;box-shadow:0 -3px 14px #15030866}
+#nav button{color:#e9cda9}#nav button.active{color:#ffcc59;background:#49141b}
+.illustrated-hero,.illustrated-wheel,.illustrated-profile{background:radial-gradient(ellipse at center,#4a101c,#280710 78%);border-color:#995d29}
+.illustrated-card{background:linear-gradient(#43111a,#290710);border-color:#995d29}
+.wheel-node{background:#3c1018;border-color:#d99538;color:#ffe2a8}
+.wheel-node[data-wheel="Preto Velho"]{right:0;bottom:12%}
+.wheel-node[data-wheel="Pombagira"]{left:0;bottom:12%}
+.art-pombagira .illustrated-card-art,.wheel-node.art-pombagira span{background-image:url("art-player-pombagira.webp");background-position:left top;background-size:cover}
+.wheel-node.art-elder span{background-image:url("art-player-elder.webp");background-position:left top}
+.pre-hero{background:linear-gradient(145deg,#3b0d16,#270810);border-color:#9d6129;padding:12px}
+.pre-hero .pre-book-cover{display:block;width:100%;aspect-ratio:720/300;background:url("preceitos-book.svg") center/contain no-repeat;border:1px solid #9d6129;border-radius:12px;margin:0 0 14px;animation:book-light 5s ease-in-out infinite}
+.pre-hero .pre-kicker,.pre-hero h1,.pre-hero>p{max-width:none}
+.pre-card,.pre-reading,.pre-result{background:linear-gradient(145deg,#3b0d16,#270810);border-color:#905523}
+@keyframes book-light{50%{filter:brightness(1.12)}}
+/* Portrait artwork is contained in the player at its original aspect ratio. */
+#songPlayer.player-open .illustrated-player[data-scene]{background:#2b0914!important}
+#songPlayer.player-open .player-scene-art{
+ display:block;position:absolute;inset:0;height:100%;width:100%;overflow:hidden;
+ pointer-events:none;z-index:0;mask-image:none!important;
+}
+#songPlayer.player-open .player-scene-art:before{
+ content:""!important;position:absolute;inset:0;display:block!important;
+ background-size:contain!important;background-position:center top!important;background-repeat:no-repeat!important;
+}
+#songPlayer.player-open [data-scene=elder] .player-scene-art:before{background-image:url("art-player-elder.webp")!important}
+#songPlayer.player-open [data-scene=exu] .player-scene-art:before{background-image:url("art-player-exu.webp")!important}
+#songPlayer.player-open [data-scene=caboclo] .player-scene-art:before{background-image:url("art-player-caboclo.webp")!important}
+#songPlayer.player-open [data-scene=pombagira] .player-scene-art:before{background-image:url("art-player-pombagira.webp")!important}
+#songPlayer.player-open .player-head{position:relative;z-index:1;text-shadow:0 2px 5px #21050c}
+#songPlayer.player-open .canto-immersive-stage{position:relative;z-index:1;background:#2b0914df!important}
+@media(min-width:761px) and (min-height:560px){
+ #songPlayer.player-open .player-scene-art{inset:8% auto auto 2%;width:27%;height:84%}
+ #songPlayer.player-open .player-scene-art:before{background-position:center center!important}
+}
+@media(prefers-reduced-motion:reduce){.pre-book-cover{animation:none!important}}

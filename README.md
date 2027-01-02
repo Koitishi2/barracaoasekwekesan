@@ -12,7 +12,13 @@ Aplicativo Android e versão web instalável para aprender pontos, compartilhar 
 - Qwen Audio ASR é consultado primeiro quando chave, workspace e região estão configurados no painel. Gemini assume em caso de falha. Os resultados seguem para revisão de versos e tempos.
 - Configure uma chave DashScope da mesma região do workspace em Serviços de transcrição. O uso da API pode gerar cobranças.
 
-## Versão atual 0.0.98
+## Versão atual 0.0.99
+
+- Roda de aprendizagem com Exu, Preto Velho e Pombagira.
+- Fundos verticais dos quatro players, com enquadramento proporcional.
+- Livro ilustrado em Preceitos e cores vinho e dourado.
+- APK oficial assinado e validado por USB.
+
 
 - O Android consulta o manifesto do servidor e baixa o APK dentro do aplicativo, com progresso, verificação SHA-256 e assinatura. O Android solicita confirmação da instalação.
 - A versão 0.0.94 ainda abre o GitHub. Para migrar, instale uma vez o [APK oficial 0.0.98](https://cantos.umaamigaarquiteta.cloud/updates/ase-kwe-kesan-0.0.98.apk) sobre a instalação existente, preservando os dados.

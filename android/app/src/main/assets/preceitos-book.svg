@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 300">
+<defs>
+ <radialGradient id="bg"><stop stop-color="#733018"/><stop offset=".6" stop-color="#360b12"/><stop offset="1" stop-color="#190409"/></radialGradient>
+ <linearGradient id="page" x2=".8" y2="1"><stop stop-color="#f6d28b"/><stop offset=".5" stop-color="#d5a05a"/><stop offset="1" stop-color="#a56932"/></linearGradient>
+ <linearGradient id="left"><stop stop-color="#a56b34"/><stop offset=".2" stop-color="#edc17a"/><stop offset=".8" stop-color="#d7a15e"/><stop offset="1" stop-color="#95602e"/></linearGradient>
+ <linearGradient id="gold" x2="0" y2="1"><stop stop-color="#ffe4a1"/><stop offset=".5" stop-color="#d3943a"/><stop offset="1" stop-color="#805019"/></linearGradient>
+ <radialGradient id="light"><stop stop-color="#fff4a3" stop-opacity=".8"/><stop offset="1" stop-color="#e7a130" stop-opacity="0"/></radialGradient>
+</defs>
+<rect width="720" height="300" fill="url(#bg)"/>
+<g fill="none" stroke="#ac6926" opacity=".75"><rect x="6" y="6" width="708" height="288" rx="10"/><path d="M12 53 53 12H12zM708 53 667 12h41zM12 247l41 41H12zM708 247l-41 41h41z"/><path d="M18 40 40 18H18zM702 40l-22-22h22z"/></g>
+<ellipse cx="584" cy="73" rx="105" ry="88" fill="url(#light)"/>
+<g stroke="#874b23" stroke-width="2"><ellipse cx="603" cy="236" rx="38" ry="11" fill="url(#gold)"/><path d="M586 220V108q16-5 32 0v112q-16 9-32 0" fill="url(#page)"/><ellipse cx="602" cy="108" rx="16" ry="5" fill="#f5cf82"/><path d="M602 108v-9" stroke="#3b1a0e"/></g>
+<path d="M602 101q-20-13 1-40 15 28-1 40" fill="#ffb63d"/><path d="M603 98q-9-12 0-24 8 15 0 24" fill="#fff5bc"/>
+<g transform="rotate(-5 320 157)">
+<path d="M101 71q106-24 219 6 104-31 220-12l12 164q-123-14-228 24-117-28-238-10z" fill="#582619" stroke="#c18a3d" stroke-width="4"/>
+<path d="M104 77q110-25 216 9 112-33 213-16l10 151q-114-13-221 23-113-26-230-10z" fill="#a87b42" stroke="#e2b86b" stroke-width="2"/>
+<path d="M108 70q111-28 211 10l3 152q-109-35-224-8z" fill="url(#left)" stroke="#9d6530" stroke-width="2"/>
+<path d="M319 80q101-39 211-18l10 148q-116-14-218 22z" fill="url(#page)" stroke="#98602d" stroke-width="2"/>
+<path d="M319 80q-5 75 3 152" fill="none" stroke="#805022" stroke-width="4"/>
+<g fill="none" stroke="#71451f" stroke-width="3" stroke-linecap="round"><path d="M212 175q-4-49 5-80M215 139q-29-2-43-27 30 1 43 27M215 149q29-5 42-32-29 4-42 32M214 122q-22-6-30-26 24 5 30 26M216 122q20-8 27-29-22 9-27 29"/></g>
+<g fill="#573314" text-anchor="middle" font-family="Georgia,serif" font-weight="bold" font-size="22"><text x="426" y="118">Os Preceitos</text><text x="428" y="144">do Candomblé</text></g>
+<path d="M385 161q42 6 83-5" fill="none" stroke="#93642d" stroke-width="2"/>
+</g>
+<g fill="none" stroke="#e6a33e" stroke-width="3" opacity=".7"><path d="M28 117Q76 27 235 38M474 258q100 5 205-92"/><path d="M29 128Q83 41 185 45M505 267q97-9 168-81" opacity=".5"/></g>
+</svg>

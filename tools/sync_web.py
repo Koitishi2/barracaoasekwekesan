@@ -13,7 +13,7 @@ SHARED = (
     "contributions.css", "emblema-hd.png", "enhancements.js", "header-art.svg",
     "intro.js", "knowledge.js", "logo.png", "painel-verde.webp", "qrcode.js",
     "recordings.js", "references.js", "style.css", "timeline.js", "tridente.svg",
-    "illustrated.css", "art-player-exu.webp", "art-player-caboclo.webp", "art-player-pombagira.webp", "art-player-elder.webp", "art-drum.webp", "art-exu.webp", "art-caboclo.webp", "art-elder.webp", "art-emblem.webp", "art-singer.webp", "art-owl.webp", "art-candles.webp", "update-notice.js", "recovery-ui.js", "learning.js", "preceitos.js", "learning.css", "practice-tools.js",
+    "illustrated.css", "house-layout.css", "preceitos-book.svg", "art-player-exu.webp", "art-player-caboclo.webp", "art-player-pombagira.webp", "art-player-elder.webp", "art-drum.webp", "art-exu.webp", "art-caboclo.webp", "art-elder.webp", "art-emblem.webp", "art-singer.webp", "art-owl.webp", "art-candles.webp", "update-notice.js", "recovery-ui.js", "learning.js", "preceitos.js", "learning.css", "practice-tools.js",
 )
 
 def version():

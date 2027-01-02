@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Asé Kwe Kesan</title><link rel="icon" type="image/png" href="logo.png">
+<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="contributions.css">
+<link rel="stylesheet" href="auth-gate.css"><link rel="stylesheet" href="learning.css"><link rel="stylesheet" href="illustrated.css"><link rel="stylesheet" href="house-layout.css"></head>
+<body >
+<section id="intro" class="intro" aria-label="Abertura Asé Kwe Kesan">
+  <video id="introVideo" src="abertura.mp4" autoplay muted playsinline preload="auto" aria-label="Cobras animadas e apresentação do barracão"></video>
+  <button id="skipIntro" class="skip-intro" type="button">Pular abertura ›</button>
+  <button id="playIntro" class="skip-intro replay-intro" type="button" hidden>Reproduzir abertura</button>
+</section>
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" style="position:absolute;pointer-events:none"><defs>
+<filter id="brandPurpleBackground" color-interpolation-filters="sRGB" x="0" y="0" width="100%" height="100%">
+ <feColorMatrix in="SourceGraphic" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -12 24 -12 0 0" result="greenMask"/>
+ <feColorMatrix in="SourceGraphic" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -2 -2 -2 0 1" result="darkMask"/>
+ <feComposite in="greenMask" in2="darkMask" operator="in" result="mask"/>
+ <feColorMatrix in="SourceGraphic" type="matrix" values=".25 .75 0 0 0  .3 .18 .25 0 0  0 .8 .2 0 0  0 0 0 1 0" result="purple"/>
+ <feComposite in="purple" in2="mask" operator="in" result="tinted"/>
+ <feComposite in="SourceGraphic" in2="mask" operator="out" result="original"/>
+ <feComposite in="tinted" in2="original" operator="over"/>
+</filter></defs></svg>
+<header class="brand" aria-label="Asé Kwe Kesan">
+ <img class="brand-art" src="painel-verde.webp" alt="">
+ <div class="brand-copy"><div class="brand-kicker">BARRACÃO</div><strong>Asé Kwe Kesan</strong><span>Aprendizagem · Gravações</span><div class="account-indicator" id="accountIndicator" hidden><span id="accountLabel"></span><button id="accountLogout" type="button">Sair</button></div></div>
+</header>
+<main id="main"></main>
+<nav id="nav" aria-label="Navegação principal"></nav>
+<audio id="audio" preload="metadata"></audio>
+<script src="intro.js"></script>
+<script src="references.js"></script>
+<script src="knowledge.js"></script>
+<script src="timeline.js"></script>
+<script src="alignment.js"></script>
+<script src="qrcode.js"></script><script src="contributions-ui.js"></script><script src="contributions-adapter.js"></script><script src="learning.js"></script><script src="preceitos.js"></script><script src="app.js"></script>
+<script src="practice-tools.js"></script><script src="calendar.js"></script>
+
+<script src="toques-ui.js"></script>
+<script src="recordings.js"></script>
+<script src="enhancements.js"></script>
+<script src="update-notice.js"></script>
+
+
+<script src="player-qa.js"></script></body>
+</html>
